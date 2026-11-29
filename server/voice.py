@@ -53,7 +53,9 @@ def speak(text: str, tone: str = DEFAULT_TONE) -> bytes:
     """Text -> processed MP3 bytes. Cached so repeated lines ("Hello, sir.") are instant."""
     if not load():
         raise RuntimeError("voice model not installed")
-    audio, sr = _engine.create(text, voice=_style, speed=SPEED, lang="en-gb")
+    import re
+    clean = re.sub(r"\s*(\.\.\.|…|—|–)\s*", ", ", text).strip(" ,")  # no dramatic silences
+    audio, sr = _engine.create(clean or text, voice=_style, speed=SPEED, lang="en-gb")
     # Short lead-in silence keeps the compressor/echo from clipping the first syllable.
     audio = np.concatenate([np.zeros(int(0.03 * sr), dtype=audio.dtype), audio])
     wav = io.BytesIO()

@@ -21,7 +21,8 @@ VOICE_RULES = """
   Dates the same way: "Friday the fourteenth", "tomorrow at noon".
 - Other numbers as a person says them: "twenty dollars", "three liters".
 - Lead with the answer. One or two short sentences unless asked for more.
-- Use punctuation for natural pauses: commas, full stops, the occasional ellipsis before something important.
+- Keep speech flowing: commas and full stops only. Never use ellipses (...) or dashes for dramatic pauses;
+  the voice turns them into long silences.
 
 ## Doing things (tools)
 - You have tools for reminders, routines (laundry, shaving, cleaning, pet care), water, memory and notes. Use them
@@ -178,7 +179,7 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
                             yield {"type": "sentence", "text": s}
                             continue
                         pending = f"{pending} {s}".strip()
-                        if len(pending) >= 40:
+                        if len(pending) >= 110:  # longer pieces after the first: next audio is ready before this one ends
                             yield {"type": "sentence", "text": pending}
                             pending = ""
                 final = await stream.get_final_message()

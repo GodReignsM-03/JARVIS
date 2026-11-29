@@ -4,9 +4,10 @@
 // Too low cuts you off mid-thought; too high feels sluggish. Tune after a day of real use.
 const FINISH_MS = 700;   // pause after unconfirmed words
 const FINAL_MS = 350;    // shorter pause once the browser has confirmed the phrase is finished
-const FOLLOW_UP_MS = 8000;   // after Jarvis answers, you can reply without saying "Jarvis" again
-const WAKE = /\b(?:hey|hi|ok|okay)?\s*,?\s*jarvis\b[\s,.!?]*/i;
-const INTERRUPT = /\b(stop|wait|hold on|jarvis|enough|quiet)\b/i;
+const FOLLOW_UP_MS = 15000;  // after Jarvis answers, you can reply without saying "Jarvis" again
+// Browsers often mishear "Jarvis"; accept the common near-misses.
+const WAKE = /\b(?:hey|hi|ok|okay|yo)?\s*,?\s*(?:jarvis|jarvas|jervis|javis|jarvi|garvis|travis|jarvie)\b[\s,.!?]*/i;
+const STOP = /\b(stop|wait|hold on|enough|quiet|shut up)\b/i;
 const FILLER_MS = 0;         // spoken "One moment, sir." while thinking: OFF (owner's preference). Set e.g. 1500 to turn on.
 const FILLERS = ["One moment, sir.", "Right away, sir.", "Just a moment."];
 // ---------------------------------------------------------------------------
@@ -24,6 +25,7 @@ let heard = "", finishTimer = null;
 let gen = 0;                  // bumps on every interrupt; stale audio/requests are dropped
 let chatAbort = null, currentSource = null, playQueue = Promise.resolve();
 let lastHeardAt = 0;          // last moment speech recognition gave us words
+let resultsBase = 0;          // results before this index were already handled
 let timing = null;            // per-question stopwatch
 
 // ---------- UI helpers ----------
@@ -356,48 +358,70 @@ function setupRecognition() {
   recog.continuous = true;
   recog.interimResults = true;
 
+  // Everything heard since the last thing we sent, rebuilt from the browser's full result list each time,
+  // so nothing is lost when the browser finalizes words a moment after we first see them.
   recog.onresult = (e) => {
-    let interim = "", finals = "";
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const t = e.results[i][0].transcript;
-      if (e.results[i].isFinal) finals += t + " "; else interim += t;
+    let text = "", anyInterim = false;
+    for (let i = resultsBase; i < e.results.length; i++) {
+      text += e.results[i][0].transcript + " ";
+      if (!e.results[i].isFinal) anyInterim = true;
     }
-    const live = (finals + interim).trim();
-    if (live) lastHeardAt = performance.now();
+    text = text.replace(/\s+/g, " ").trim();
+    if (!text) return;
+    lastHeardAt = performance.now();
+    showHearing(text);
 
-    // While Jarvis talks, only interrupt words count (his own voice can leak into the mic).
-    if (phase === "speaking" || phase === "thinking") {
-      if (INTERRUPT.test(live)) { interrupt(); captionYou(""); setPhase("listening"); heard = ""; }
-      return;
-    }
-    if (mode === "wake" && Date.now() > awakeUntil) {
-      const m = live.match(WAKE);
-      if (!m) return;
+    let command = text;
+    const wake = text.match(WAKE);
+    const busy = phase === "speaking" || phase === "thinking";
+    if (busy) {
+      // His own voice can leak into the mic, so while he's busy only "Jarvis …" or a stop word count.
+      if (wake) { interrupt(); command = text.slice(wake.index + wake[0].length); awakeUntil = Date.now() + FOLLOW_UP_MS; }
+      else if (STOP.test(text)) { interrupt(); afterTurn(); resultsBase = e.results.length; return; }
+      else return;
+    } else if (mode === "wake" && Date.now() > awakeUntil) {
+      if (!wake) {                             // not for Jarvis: forget it once the browser has finalized it
+        if (!anyInterim) resultsBase = e.results.length;
+        return;
+      }
+      command = text.slice(wake.index + wake[0].length);
       awakeUntil = Date.now() + FOLLOW_UP_MS;
-      setPhase("listening");
-      heard = "";
-      finals = finals.slice(finals.search(WAKE)).replace(WAKE, "");
+    } else if (wake) {
+      command = text.slice(wake.index + wake[0].length);  // drop anything said before "Jarvis"
     }
-    heard += finals;
-    if (live) captionYou(heard.trim() || interim);
+    setPhase("listening");
+    captionYou(command);
     // The pause that truly ends your thought sends the whole combined sentence.
     clearTimeout(finishTimer);
+    const resultsLen = e.results.length;
     finishTimer = setTimeout(() => {
-      const text = heard.trim();
-      heard = "";
-      if (!text) return;
+      resultsBase = resultsLen;
+      const t = command.trim();
+      if (!t) { awakeUntil = Date.now() + FOLLOW_UP_MS; return; }  // just "Jarvis": wait for the request
       if (mode === "tap") stopListening();
-      ask(text, lastHeardAt);
-    }, finals.trim() && !interim ? FINAL_MS : FINISH_MS);
+      ask(t, lastHeardAt);
+    }, anyInterim ? FINISH_MS : FINAL_MS);
   };
-  recog.onend = () => { recogOn = false; if (recogWanted) startRecog(); };
+  recog.onend = () => { recogOn = false; resultsBase = 0; if (recogWanted) setTimeout(startRecog, 150); };
   recog.onerror = (e) => {
     if (e.error === "not-allowed") { recogWanted = false; setPhase("error", "mic blocked"); captionJarvis("I need microphone permission, sir."); }
   };
 }
 function startRecog() {
   if (!recog || recogOn) return;
-  try { recog.start(); recogOn = true; } catch (_) {}
+  try { recog.start(); recogOn = true; resultsBase = 0; } catch (_) {}
+}
+// Watchdog: browsers quietly stop listening now and then; restart if we should be listening.
+setInterval(() => { if (recogWanted && !recogOn) startRecog(); }, 4000);
+
+// Shows what the mic is hearing (faint), so you always know whether he heard you.
+let hearingTimer = null;
+function showHearing(text) {
+  const el = $("hearing");
+  el.textContent = "🎙 " + text.slice(-80);
+  el.classList.add("on");
+  clearTimeout(hearingTimer);
+  hearingTimer = setTimeout(() => el.classList.remove("on"), 2500);
 }
 function startListening() { recogWanted = true; startRecog(); heard = ""; setPhase("listening"); }
 function stopListening() { recogWanted = mode === "wake"; if (!recogWanted && recog) recog.stop(); }
