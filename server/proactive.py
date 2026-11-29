@@ -15,6 +15,7 @@ JOBS = {
     "routines": ((18, 0), "nudge_routines"),
     "protein": ((19, 30), "nudge_fitness"),
     "weekly_weight": ((9, 0), "nudge_fitness"),
+    "weekly_checkin": ((19, 0), "nudge_weekly"),
 }
 
 
@@ -39,6 +40,8 @@ def morning_text(now: datetime) -> str | None:
     from . import gcal
     events = gcal.today_events()
     parts = ["Good morning, sir."]
+    from . import weekly
+    pr = weekly.current_priorities()
     if events:
         first = events[0]
         parts.append(f"{len(events)} on the calendar, starting with {first['title']} ({first['when'].split(', ')[-1]}).")
@@ -46,6 +49,8 @@ def morning_text(now: datetime) -> str | None:
         parts.append(f"Today: {', '.join(todays[:4])}.")
     if overdue:
         parts.append(f"Overdue: {', '.join(overdue[:3])}.")
+    if pr:
+        parts.append(f"This week's focus: {pr[0]}.")
     if len(parts) == 1:
         parts.append("Nothing pressing today.")
     return " ".join(parts)
@@ -92,8 +97,15 @@ def weekly_weight_text(now: datetime) -> str | None:
     return f"Weekly check, sir: {t['weekly_averages'][0]['avg_lb']} lb average, {t['gain_per_week_lb']:+} lb a week, {t['verdict']}."
 
 
+def weekly_checkin_text(now: datetime) -> str | None:
+    if now.weekday() != 6 or db.get_setting("last_weekly_review") == now.strftime("%Y-%m-%d"):
+        return None  # Sundays only, and not if he already did it today
+    return "Ready for your weekly check-in, sir? Open me and say: weekly check-in. About five minutes."
+
+
 BUILDERS = {"morning": morning_text, "water_noon": water_text, "water_afternoon": water_text, "routines": routines_text,
-            "protein": protein_text, "weekly_weight": weekly_weight_text}
+            "protein": protein_text, "weekly_weight": weekly_weight_text,
+            "weekly_checkin": weekly_checkin_text}
 
 
 def run_due(now: datetime | None = None) -> list[str]:

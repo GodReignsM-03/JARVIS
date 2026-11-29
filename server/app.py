@@ -76,11 +76,12 @@ async def dashboard():
         overdue = [r for r in tools.routines_status()["routines"] if r["overdue"]]
         hidden = {"backup", "time zone", "nudges"}
         act = [a for a in tools.recent_activity(72)["activity"] if a["action"] not in hidden][:8]
-        from . import fitness, gcal
+        from . import fitness, gcal, weekly
         return {"reminders": rem, "overdue": overdue, "water": tools.water_status(), "activity": act,
                 "month_usd": round(spend.month_to_date(), 2), "calendar_connected": gcal.connected(),
                 "calendar_today": gcal.today_events(), "fuel": fitness.nutrition_today(),
-                "training": fitness.program_status()}
+                "training": fitness.program_status(),
+                "priorities": weekly.current_priorities()}
     return await asyncio.to_thread(build)
 
 

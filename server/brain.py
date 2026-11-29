@@ -48,8 +48,9 @@ VOICE_RULES = """
 
 
 def _system_prompt() -> str:
+    from . import weekly
     persona = config.PERSONA_FILE.read_text() if config.PERSONA_FILE.exists() else ""
-    return persona + "\n" + VOICE_RULES
+    return persona + "\n" + VOICE_RULES + weekly.GUIDE
 
 
 SYSTEM = _system_prompt()
@@ -89,6 +90,7 @@ def _split_ready(buf: str) -> tuple[list[str], str]:
     return out, buf
 
 
+_PLANNING = re.compile(r"weekly check|check-in|plan (my|the) week|week ahead|this week'?s plan", re.I)
 _CLAUSE = re.compile(r"^(.{25,}?[,;:—])\s+(.*)$", re.S)
 _TAIL_WORDS = re.compile(r"^(sir|ma'am|then|too|as well|though|of course|indeed)\b", re.I)
 
@@ -146,6 +148,8 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
                     "content": [{"type": "text", "text": tools.context_block()}, {"type": "text", "text": text}]})
 
     use_fast = config.FAST and _fast_ok and spend.fast_allowed()
+    # Planning (weekly check-in) gets a bit more thinking; everyday chat stays fast.
+    effort = "medium" if _PLANNING.search(text) else config.EFFORT_CHAT
     started = time.monotonic()
     first_at = None
     spoken_any = False
@@ -158,7 +162,7 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
                 max_tokens=4000,  # covers thinking + the short spoken answer
                 system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
                 tools=tools.TOOLS if not _safe_mode else [{k: v for k, v in t.items() if k != "strict"} for t in tools.TOOLS],
-                output_config={"effort": config.EFFORT_CHAT},  # Opus 5.5 always thinks; "low" = least thinking
+                output_config={"effort": effort},  # Opus 5.5 always thinks; "low" = least thinking
                 messages=_api_messages(history),
                 betas=([] if _safe_mode else BETAS) + (["fast-mode-2026-02-01"] if use_fast else []),
             )

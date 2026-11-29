@@ -88,7 +88,7 @@ TOOLS = [
     {"name": "set_nudges", "strict": True,
      "description": "Turn Jarvis's own nudges on or off: morning summary (6:30 AM if not opened yet), water checks, "
                     "overdue-routine reminder (6 PM). Use when the owner says e.g. 'stop the water reminders'.",
-     "input_schema": _obj({"kind": {"type": "string", "enum": ["morning", "water", "routines", "fitness"]},
+     "input_schema": _obj({"kind": {"type": "string", "enum": ["morning", "water", "routines", "fitness", "weekly"]},
                            "on": {"type": "boolean"}}, ["kind", "on"])},
     {"name": "briefing", "strict": True,
      "description": "Everything for 'what does my day look like' / 'morning, Jarvis': today's and upcoming reminders, "
@@ -314,6 +314,11 @@ from . import fitness  # noqa: E402
 TOOLS += fitness.TOOLS
 HANDLERS.update(fitness.HANDLERS)
 
+# MK VI: weekly check-in
+from . import weekly  # noqa: E402
+TOOLS += weekly.TOOLS
+HANDLERS.update(weekly.HANDLERS)
+
 
 def run(name: str, args: dict) -> dict:
     fn = HANDLERS.get(name)
@@ -346,6 +351,8 @@ def context_block() -> str:
     else:
         lines.append("Calendar: not connected.")
     lines += fitness.context_lines()
+    pr = weekly.current_priorities()
+    lines.append("This week's priorities: " + ("; ".join(pr) if pr else "not set yet (set them in the weekly check-in)"))
     if mem:
         lines.append("Things you remember about the owner (id: fact): " + "; ".join(f"{m['id']}: {m['fact']}" for m in mem))
     return "\n".join(lines)

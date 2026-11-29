@@ -138,6 +138,7 @@ const RECEIPT = {
   save_meal: (r) => `Saved meal: ${r.name}`,
   set_fitness_targets: (r) => `Targets: ${r.kcal_target} kcal, ${r.protein_target_g} g protein`,
   set_program: () => `Training notes saved`,
+  set_week_priorities: (r) => `This week: ${r.priorities.join(" · ")}`,
   complete_session: (r) => `Done: ${r.completed || "session"}`,
   set_program_start: (r) => `Roadmap: week ${r.week || 1} of 12`,
   calendar_add: (r) => `Added to calendar: ${r.title}, ${r.when}`,
@@ -172,6 +173,7 @@ async function refreshPanels() {
       fill("p-calendar", d.calendar_today, (e) => `<b>${esc(e.when.includes("all day") ? "All day" : e.when.split(", ").pop().split(" to ")[0])}</b><span>${esc(e.title)}</span>`, "Nothing today.");
     }
     $("cal-btn").hidden = !!d.calendar_connected;
+    if (d.priorities) fill("p-priorities", d.priorities, (x) => `<span>${esc(x)}</span>`, "Set in your weekly check-in.");
     if (d.training) {
       const t = d.training;
       $("p-training").textContent = !t.started ? "Roadmap loaded: tell Jarvis your start date"
