@@ -50,6 +50,8 @@ def conn():
 def init() -> None:
     with conn() as c:
         c.executescript(SCHEMA)
+    from . import fitness
+    fitness.init()
 
 
 def log(action: str, detail: str = "") -> None:

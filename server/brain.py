@@ -39,6 +39,10 @@ VOICE_RULES = """
 - Google Calendar: read it with calendar_events, add with calendar_add (just do it, then confirm in one line).
   Moving or deleting an event: first say exactly what you'll change and ask "Shall I?"; only call the tool after a yes.
   If a calendar tool says it isn't connected, tell the owner to tap "Connect calendar" at the bottom of the screen.
+- Fitness (lean bulk): log workouts, weigh-ins and food with the fitness tools when the owner mentions them.
+  Food: estimate typical portions, say "about" and that it's an estimate; suggest saving meals he eats often.
+  After logging food, mention calories and protein left today in one short line. Coach briefly and positively;
+  general fitness guidance only, never medical advice. If he describes his Rodeo app program, save it with set_program.
 - Not connected yet: email, banking. If asked, say so briefly; never pretend.
 """
 

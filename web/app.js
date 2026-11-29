@@ -131,6 +131,13 @@ const RECEIPT = {
   forget: (r) => `Forgotten #${r.id}`,
   save_note: (r) => `Note saved (${r.tag})`,
   set_nudges: (r) => `${r.kind} nudges ${r.on ? "on" : "off"}`,
+  log_weight: (r) => `Weight: ${r.lb} lb`,
+  log_workout: (r) => `Workout: ${r.logged}`,
+  log_food: (r) => `${r.description}: ${r.kcal} kcal, ${r.protein_g} g protein${r.estimated ? " (est.)" : ""}`,
+  log_saved_meal: (r) => `${r.description}: ${r.kcal} kcal, ${r.protein_g} g protein`,
+  save_meal: (r) => `Saved meal: ${r.name}`,
+  set_fitness_targets: (r) => `Targets: ${r.kcal_target} kcal, ${r.protein_target_g} g protein`,
+  set_program: () => `Training program saved`,
   calendar_add: (r) => `Added to calendar: ${r.title}, ${r.when}`,
   calendar_move: (r) => `Moved: ${r.title}, ${r.when}`,
   calendar_delete: (r) => `Deleted from calendar: ${r.title}`,
@@ -163,6 +170,13 @@ async function refreshPanels() {
       fill("p-calendar", d.calendar_today, (e) => `<b>${esc(e.when.includes("all day") ? "All day" : e.when.split(", ").pop().split(" to ")[0])}</b><span>${esc(e.title)}</span>`, "Nothing today.");
     }
     $("cal-btn").hidden = !!d.calendar_connected;
+    if (d.fuel) {
+      const f = d.fuel;
+      $("p-kcal").textContent = `${f.today_kcal} / ${f.kcal_target} kcal`;
+      $("p-kcal-bar").style.width = Math.min(100, (100 * f.today_kcal) / f.kcal_target) + "%";
+      $("p-protein").textContent = `${f.today_protein_g} / ${f.protein_target_g} g protein`;
+      $("p-protein-bar").style.width = Math.min(100, (100 * f.today_protein_g) / f.protein_target_g) + "%";
+    }
     const w = d.water;
     $("p-water").textContent = `${w.today_ml} / ${w.goal_ml} ml`;
     $("p-water-bar").style.width = Math.min(100, (100 * w.today_ml) / w.goal_ml) + "%";

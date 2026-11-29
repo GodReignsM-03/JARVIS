@@ -13,6 +13,8 @@ JOBS = {
     "water_noon": ((12, 0), "nudge_water"),
     "water_afternoon": ((15, 30), "nudge_water"),
     "routines": ((18, 0), "nudge_routines"),
+    "protein": ((19, 30), "nudge_fitness"),
+    "weekly_weight": ((9, 0), "nudge_fitness"),
 }
 
 
@@ -70,7 +72,28 @@ def routines_text(now: datetime) -> str | None:
     return "Gentle reminder, sir. Overdue: " + ", ".join(bits) + "."
 
 
-BUILDERS = {"morning": morning_text, "water_noon": water_text, "water_afternoon": water_text, "routines": routines_text}
+def protein_text(now: datetime) -> str | None:
+    from . import fitness
+    n = fitness.nutrition_today()
+    if not n["entries"]:
+        return None  # only once he's logging food
+    if n["today_protein_g"] >= n["protein_target_g"] * 0.75:
+        return None
+    return f"Protein check, sir: {n['today_protein_g']} of {n['protein_target_g']:g} grams. A shake would close most of the gap."
+
+
+def weekly_weight_text(now: datetime) -> str | None:
+    if now.weekday() != 6:  # Sundays only
+        return None
+    from . import fitness
+    t = fitness.weight_trend()
+    if "verdict" not in t:
+        return "Sunday weigh-in, sir. Step on the scale and tell me the number." if t.get("weigh_ins") is not None else None
+    return f"Weekly check, sir: {t['weekly_averages'][0]['avg_lb']} lb average, {t['gain_per_week_lb']:+} lb a week, {t['verdict']}."
+
+
+BUILDERS = {"morning": morning_text, "water_noon": water_text, "water_afternoon": water_text, "routines": routines_text,
+            "protein": protein_text, "weekly_weight": weekly_weight_text}
 
 
 def run_due(now: datetime | None = None) -> list[str]:
