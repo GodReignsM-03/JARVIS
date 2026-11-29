@@ -65,12 +65,20 @@ header { grid-area: head; display: flex; align-items: center; gap: 24px; border-
 dl { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
 dt { color: var(--muted); } dd { margin: 0; text-align: right; font-family: var(--mono); }
 
-main { grid-area: main; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
-#orb { width: min(64vmin, 600px); height: min(64vmin, 600px); cursor: pointer; touch-action: manipulation; }
+main { grid-area: main; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 0; overflow: hidden; }
+#orb { --size: min(58vmin, 560px, calc(100vh - 380px)); width: var(--size); height: var(--size); flex-shrink: 0;
+  cursor: pointer; touch-action: manipulation; }
 .caption { max-width: 680px; text-align: center; min-height: 1.4em; padding: 0 8px; }
 .caption.you { color: var(--muted); font-size: 14px; margin-top: 6px; }
-.caption.jarvis { color: var(--text); font-size: 17px; margin-top: 4px; }
-#receipts { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 10px; min-height: 1em; }
+/* Jarvis's words: a fixed subtitle box under the orb. Shows the latest lines; older lines fade out at the top
+   and can be scrolled back. It never grows over the text bar. */
+.caption.jarvis { color: var(--text); font-size: 17px; line-height: 1.45; margin-top: 4px; width: min(680px, 100%);
+  max-height: 4.4em; overflow-y: auto; scrollbar-width: none; flex-shrink: 0;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1.1em); mask-image: linear-gradient(to bottom, transparent 0, #000 1.1em); }
+.caption.jarvis::-webkit-scrollbar { display: none; }
+.caption.jarvis.short { -webkit-mask-image: none; mask-image: none; }
+#receipts { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 10px; min-height: 1em; flex-shrink: 0; }
 .receipt { font: 12px var(--mono); color: var(--cyan); border: 1px solid var(--line); padding: 4px 12px; background: rgba(6,22,38,0.7); }
 .receipt.fail { color: var(--amber); }
 
@@ -108,7 +116,10 @@ footer { grid-area: foot; display: flex; gap: 10px; align-items: center; border-
   .stats div:nth-child(4) { display: none; }
   .stats div:nth-child(2) { flex: 1; min-width: 0; }
   .status { min-width: 0; }
-  #orb { width: min(92vw, 440px); height: min(92vw, 440px); }
+  #orb { --size: min(86vw, 420px, 34vh); }
+  .receipt { font-size: 11px; padding: 3px 10px; }
+  #receipts .receipt:nth-last-child(n+3) { display: none; }  /* phone: only the latest 2 */
+  .caption.jarvis { font-size: 16px; max-height: 4.4em; }
 }
 
 /* Calendar setup */

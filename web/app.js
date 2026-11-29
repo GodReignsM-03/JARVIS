@@ -46,6 +46,8 @@ function captionYou(t) { $("caption-you").textContent = t ? "“" + t + "”" : 
 function captionJarvis(t, append) {
   const el = $("caption-jarvis");
   el.textContent = append && el.textContent ? el.textContent + " " + t : t;
+  el.classList.toggle("short", el.scrollHeight <= el.clientHeight + 2);  // only fade the top when there's overflow
+  el.scrollTop = el.scrollHeight;  // keep the newest words in view
 }
 
 // ---------- Speaking ----------
@@ -152,6 +154,7 @@ function addReceipt(ev) {
   el.className = "receipt" + (ev.ok ? "" : " fail");
   el.textContent = ev.ok ? "✓ " + fmt(ev.result) : "✗ Didn't work: " + (ev.result.error || ev.tool);
   $("receipts").appendChild(el);
+  while ($("receipts").children.length > 3) $("receipts").firstChild.remove();  // keep the last 3
 }
 
 // ---------- HUD panels (real data from the server) ----------
