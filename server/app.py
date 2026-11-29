@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo
 from . import backup, brain, config, db, proactive, push, scheduler, voice
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+_tts_lock = asyncio.Lock()  # asyncio locks hand over in arrival order
+_server_info: dict = {}
 
 STATIC = {  # explicit allowlist: nothing else is ever served
     "/": ("index.html", "text/html"),
@@ -45,6 +47,7 @@ async def health():
         "model_known": config.MODEL in config.KNOWN_MODELS,
         "brain_configured": config.brain_configured(),
         "voice_loaded": voice.loaded(),
+        "server": _server_info,
         "fast": config.FAST,
         "notification_devices": push.count(),
         "safe_mode": brain._safe_mode,
@@ -143,7 +146,10 @@ async def tts(request: Request):
     tone = str(body.get("tone", voice.DEFAULT_TONE))
     t0 = time.monotonic()
     try:
-        audio = await asyncio.to_thread(voice.speak, body["text"], tone)
+        # One phrase at a time, first come first served: the first sentence gets the whole processor
+        # instead of competing with the rest of the answer (that competition cost ~4x on a small server).
+        async with _tts_lock:
+            audio = await asyncio.to_thread(voice.speak, body["text"], tone)
     except RuntimeError as e:
         return JSONResponse({"error": str(e)}, status_code=503)
     ms = int((time.monotonic() - t0) * 1000)
@@ -189,3 +195,8 @@ async def warm_up():
     if await asyncio.to_thread(voice.load):
         for line in ["Hello, sir."]:
             await asyncio.to_thread(voice.speak, line)
+        # Measure this server's voice speed once, so Diagnostics can show it.
+        import os
+        t0 = time.monotonic()
+        await asyncio.to_thread(voice.speak.__wrapped__, "Good evening, sir. Your calendar is clear.", voice.DEFAULT_TONE)
+        _server_info.update(cpus=os.cpu_count(), voice_benchmark_s=round(time.monotonic() - t0, 2))

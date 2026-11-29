@@ -451,6 +451,7 @@ async function boot() {
     $("d-model").textContent = (h.brain_configured ? h.model : h.model + " (no key)") + (h.fast ? " · fast" : "");
     $("d-voice").textContent = h.voice_loaded ? "Jarvis H · AI 2.5" : "not installed";
     $("d-version").textContent = h.version || "—";
+    if (h.server && h.server.cpus) $("d-server").textContent = `${h.server.cpus} cores · voice test ${h.server.voice_benchmark_s} s`;
   } catch (_) { $("d-model").textContent = "server offline"; }
   captionJarvis("Hello, sir.");
   await say("Hello, sir.");
