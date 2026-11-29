@@ -50,8 +50,9 @@ def conn():
 def init() -> None:
     with conn() as c:
         c.executescript(SCHEMA)
-    from . import fitness
+    from . import fitness, migrations
     fitness.init()
+    migrations.run()
 
 
 def log(action: str, detail: str = "") -> None:

@@ -16,8 +16,8 @@ CREATE TABLE IF NOT EXISTS saved_meals (name TEXT PRIMARY KEY, description TEXT,
   carbs_g REAL, fat_g REAL);
 """
 
-DEFAULTS = {"water_goal_ml": "2200",  # Roadmap: at least half bodyweight in ounces (145 lb -> ~72 oz)
-            "kcal_target": "2700", "protein_target_g": "150", "goal_weight_lb": "167", "weekly_gain_lb": "0.5",
+DEFAULTS = {"water_goal_ml": "2500",  # owner's range 84-113 oz (Roadmap minimum is ~72 oz)
+            "kcal_target": "2800", "protein_target_g": "150", "goal_weight_lb": "167", "weekly_gain_lb": "0.5",
             "start_weight_lb": "145"}
 
 
