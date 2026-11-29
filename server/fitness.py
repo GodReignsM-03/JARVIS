@@ -10,11 +10,14 @@ CREATE TABLE IF NOT EXISTS workouts (id INTEGER PRIMARY KEY, local_day TEXT NOT 
   sets INTEGER, reps INTEGER, weight_lb REAL, notes TEXT, logged_utc TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS foods (id INTEGER PRIMARY KEY, local_day TEXT NOT NULL, description TEXT NOT NULL,
   kcal INTEGER NOT NULL, protein_g REAL NOT NULL, carbs_g REAL, fat_g REAL, estimated INTEGER NOT NULL, logged_utc TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions_done (id INTEGER PRIMARY KEY, local_day TEXT NOT NULL, program_week INTEGER NOT NULL,
+  day_number INTEGER NOT NULL, name TEXT, notes TEXT, logged_utc TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS saved_meals (name TEXT PRIMARY KEY, description TEXT, kcal INTEGER NOT NULL, protein_g REAL NOT NULL,
   carbs_g REAL, fat_g REAL);
 """
 
-DEFAULTS = {"kcal_target": "2700", "protein_target_g": "150", "goal_weight_lb": "167", "weekly_gain_lb": "0.5",
+DEFAULTS = {"water_goal_ml": "2200",  # Roadmap: at least half bodyweight in ounces (145 lb -> ~72 oz)
+            "kcal_target": "2700", "protein_target_g": "150", "goal_weight_lb": "167", "weekly_gain_lb": "0.5",
             "start_weight_lb": "145"}
 
 
@@ -37,6 +40,72 @@ def _day() -> str:
 
 def _obj(props, required):
     return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
+
+
+# ---------- the Rookie's Roadmap ----------
+import json as _json
+from pathlib import Path as _Path
+
+PROGRAM = _json.loads((_Path(__file__).parent / "programs" / "rookie_roadmap.json").read_text())
+
+
+def _program_week() -> int | None:
+    start = db.get_setting("program_start")
+    if not start:
+        return None
+    days = (datetime.strptime(_day(), "%Y-%m-%d") - datetime.strptime(start, "%Y-%m-%d")).days
+    return max(1, days // 7 + 1)
+
+
+def _phase(week: int) -> dict | None:
+    return next((p for p in PROGRAM["phases"] if p["weeks"][0] <= week <= p["weeks"][1]), None)
+
+
+def _week_start() -> str:
+    start = datetime.strptime(db.get_setting("program_start"), "%Y-%m-%d")
+    return (start + timedelta(days=7 * (_program_week() - 1))).strftime("%Y-%m-%d")
+
+
+def set_program_start(start_local_date: str) -> dict:
+    """Day 1 of week 1, YYYY-MM-DD. Use a past date if he's already partway through."""
+    datetime.strptime(start_local_date, "%Y-%m-%d")
+    db.set_setting("program_start", start_local_date)
+    db.log("program start", f"Rookie's Roadmap week 1 = {start_local_date}")
+    return {"ok": True, **program_status()}
+
+
+def program_status() -> dict:
+    week = _program_week()
+    if week is None:
+        return {"ok": True, "started": False, "note": "No start date yet. Ask which date he started (or will start) week 1."}
+    if week > 12:
+        return {"ok": True, "started": True, "week": week, "finished": True, "note": "The 90 days are complete."}
+    ph = _phase(week)
+    with db.conn() as c:
+        done = [r["day_number"] for r in c.execute(
+            "SELECT day_number FROM sessions_done WHERE program_week=? ORDER BY id", (week,))]
+    remaining = [d for d in ph["days"] if d["day"] not in done]
+    nxt = remaining[0] if remaining else None
+    return {"ok": True, "started": True, "week": week, "phase": f"Phase {ph['phase']}: {ph['name']}", "focus": ph["focus"],
+            "sessions_this_week": f"{len(done)} of {ph['days_per_week']} done", "done_days": done,
+            "next_session": nxt, "note": None if nxt else "All sessions done this week. Rest, recover, mobility."}
+
+
+def complete_session(day_number: int, notes: str) -> dict:
+    week = _program_week()
+    if week is None or week > 12:
+        return {"ok": False, "error": "The program start date isn't set (or the 90 days are over)."}
+    ph = _phase(week)
+    day = next((d for d in ph["days"] if d["day"] == day_number), None)
+    if not day:
+        return {"ok": False, "error": f"Phase {ph['phase']} has days 1 to {len(ph['days'])}."}
+    with db.conn() as c:
+        if c.execute("SELECT 1 FROM sessions_done WHERE program_week=? AND day_number=?", (week, day_number)).fetchone():
+            return {**program_status(), "ok": True, "note": "already marked done this week"}
+        c.execute("INSERT INTO sessions_done (local_day, program_week, day_number, name, notes, logged_utc) VALUES (?,?,?,?,?,?)",
+                  (_day(), week, day_number, day["name"], notes, db.now_utc()))
+    db.log("session done", f"Week {week}, Day {day_number}: {day['name']}")
+    return {"ok": True, "completed": f"Week {week}, Day {day_number}: {day['name']}", **program_status()}
 
 
 # ---------- weight ----------
@@ -168,8 +237,18 @@ def context_lines() -> list[str]:
     if t.get("latest_lb"):
         lines.append(f"Weight: latest {t['latest_lb']} lb, goal {t['goal_lb']:g} lb"
                      + (f", gaining {t['gain_per_week_lb']} lb/week ({t['verdict']})" if "verdict" in t else "") + ".")
+    st = program_status()
+    if not st.get("started"):
+        lines.append("Training: Rookie's Roadmap loaded, start date not set yet (ask which date he started week 1).")
+    elif st.get("finished"):
+        lines.append("Training: the 90-day Rookie's Roadmap is complete.")
+    else:
+        nxt = st["next_session"]
+        lines.append(f"Training: Rookie's Roadmap week {st['week']} of 12, {st['phase']}, {st['sessions_this_week']}; next: "
+                     + (f"Day {nxt['day']} {nxt['name']}" if nxt else "rest/recovery") + ". Use program_status for the full session.")
     prog = db.get_setting("fitness_program")
-    lines.append("Training program (owner's own description): " + (prog[:600] if prog else "not told yet (Rodeo app, 90 Day Rookie Roadmap)"))
+    if prog:
+        lines.append("Owner's own training notes: " + prog[:300])
     return lines
 
 
@@ -206,9 +285,22 @@ TOOLS = [
      "description": "Change daily calorie/protein targets, goal weight or weekly gain rate. Use 0 for anything unchanged.",
      "input_schema": _obj({"kcal": {"type": "integer"}, "protein_g": {"type": "number"}, "goal_weight_lb": {"type": "number"},
                            "weekly_gain_lb": {"type": "number"}}, ["kcal", "protein_g", "goal_weight_lb", "weekly_gain_lb"])},
+    {"name": "program_status", "strict": True,
+     "description": "Where he is in the Rookie's Roadmap (week, phase, sessions done this week) and the full next session "
+                    "with every exercise. Use for 'what's my workout today'. Read the session briefly: name, main lifts, "
+                    "and offer the full list on screen.",
+     "input_schema": _obj({}, [])},
+    {"name": "complete_session", "strict": True,
+     "description": "Mark a Rookie's Roadmap session done (day number within the current phase), e.g. after 'I finished "
+                    "today's workout'. If he gives weights, also log them with log_workout.",
+     "input_schema": _obj({"day_number": {"type": "integer"}, "notes": {"type": "string"}}, ["day_number", "notes"])},
+    {"name": "set_program_start", "strict": True,
+     "description": "Set the date (YYYY-MM-DD) of week 1, day 1 of the Rookie's Roadmap. If he's already in week N, "
+                    "use a date N-1 weeks back.",
+     "input_schema": _obj({"start_local_date": {"type": "string"}}, ["start_local_date"])},
     {"name": "set_program", "strict": True,
-     "description": "Save the owner's training program/schedule in their words (e.g. the Rodeo app's 90 Day Rookie Roadmap: "
-                    "which days, which focus). Replaces the previous description.",
+     "description": "Save extra training notes in his words (e.g. which weekdays he trains, injuries, equipment). "
+                    "The Rookie's Roadmap itself is already loaded. Replaces previous notes.",
      "input_schema": _obj({"description": {"type": "string"}}, ["description"])},
 ]
 HANDLERS = {t["name"]: globals()[t["name"]] for t in TOOLS}

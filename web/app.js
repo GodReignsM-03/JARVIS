@@ -137,7 +137,9 @@ const RECEIPT = {
   log_saved_meal: (r) => `${r.description}: ${r.kcal} kcal, ${r.protein_g} g protein`,
   save_meal: (r) => `Saved meal: ${r.name}`,
   set_fitness_targets: (r) => `Targets: ${r.kcal_target} kcal, ${r.protein_target_g} g protein`,
-  set_program: () => `Training program saved`,
+  set_program: () => `Training notes saved`,
+  complete_session: (r) => `Done: ${r.completed || "session"}`,
+  set_program_start: (r) => `Roadmap: week ${r.week || 1} of 12`,
   calendar_add: (r) => `Added to calendar: ${r.title}, ${r.when}`,
   calendar_move: (r) => `Moved: ${r.title}, ${r.when}`,
   calendar_delete: (r) => `Deleted from calendar: ${r.title}`,
@@ -170,6 +172,12 @@ async function refreshPanels() {
       fill("p-calendar", d.calendar_today, (e) => `<b>${esc(e.when.includes("all day") ? "All day" : e.when.split(", ").pop().split(" to ")[0])}</b><span>${esc(e.title)}</span>`, "Nothing today.");
     }
     $("cal-btn").hidden = !!d.calendar_connected;
+    if (d.training) {
+      const t = d.training;
+      $("p-training").textContent = !t.started ? "Roadmap loaded: tell Jarvis your start date"
+        : t.finished ? "90 days complete"
+        : `Week ${t.week}/12 · ${t.sessions_this_week} · Next: ` + (t.next_session ? `Day ${t.next_session.day} ${t.next_session.name}` : "rest");
+    }
     if (d.fuel) {
       const f = d.fuel;
       $("p-kcal").textContent = `${f.today_kcal} / ${f.kcal_target} kcal`;

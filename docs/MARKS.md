@@ -9,4 +9,4 @@ Each meaningful release gets a new Mark, like the suits. Small fixes keep the sa
 | **MK II** | Always-on home on the server; Jarvis on iPhone and computer; auto-updates |
 | **MK III** | Reminders with the app closed, routines, water, memory, notes, Google Calendar, morning nudges, nightly backups, the new HUD |
 | **MK IV** | Speed rebuild (10.2 s to 4.3 s), rebuilt listening (misheard names, cut-in with "Jarvis…", live mic line), no dramatic pauses, live subtitles |
-| **MK V** | Fitness and nutrition: workouts by voice with progress and stall checks, calories and protein (estimates marked, saved meals), weigh-ins with weekly lean-bulk trend, Fuel bars, evening protein check, Sunday weigh-in check |
+| **MK V** | Fitness and nutrition: the Rookie's Roadmap loaded (week/phase tracking, full sessions on request), workouts by voice with progress and stall checks, calories and protein (estimates marked, saved meals), weigh-ins with weekly lean-bulk trend, Fuel bars, evening protein check, Sunday weigh-in check |

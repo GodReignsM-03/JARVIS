@@ -1,0 +1,46 @@
+{
+  "name": "Rookie's Roadmap (Champion Living Fitness, 90 days)",
+  "principles": "Tempo and perfect reps over heavier weight. Tempo like 3-1-1 = 3 s lowering, 1 s pause, 1 s lifting. Recovery is training: 7-9 h sleep, 5-10 min cooldown (hip/shoulder mobility, 3-5 min nasal or 90/90 breathing, light walk).",
+  "phases": [
+    {"phase": 1, "name": "Foundation", "weeks": [1, 4], "days_per_week": 3,
+     "focus": "Movement quality, mobility and core stability. Build durability before load.",
+     "days": [
+       {"day": 1, "name": "Full-Body Strength Basics", "minutes": "45-50", "blocks": [
+         {"block": "Warm-up (10 min)", "items": ["Dynamic mobility flow (hip circles, thoracic rotations, cat-cow) x5 each", "Band pull-aparts 2x15", "Glute bridge hold 2x20 sec"]},
+         {"block": "Strength (30-35 min)", "items": ["Goblet squat 3x10 (light to moderate)", "Push-ups 3x10-15", "Banded rows 3x12", "Split squat hold 3x20 sec/leg", "Side plank 3x20 sec/side"]},
+         {"block": "Finisher (5-10 min)", "items": ["Farmer carry 3x40 yards (moderate)"]}]},
+       {"day": 2, "name": "Mobility + Conditioning", "minutes": "45-55", "blocks": [
+         {"block": "Mobility (15 min)", "items": ["Adductor rockbacks 2x8/side", "World's greatest stretch 2x5/side", "90/90 hips with reach 2x6/side"]},
+         {"block": "Circuit x4 rounds (rest 90 sec between rounds)", "items": ["Sled push 20 yards", "Kettlebell carry (front rack or suitcase) 40 yards", "30 sec assault bike or row"]},
+         {"block": "Core (5-8 min)", "items": ["Deadbug with band pull 3x8/side"]}]},
+       {"day": 3, "name": "Strength + Accessory", "minutes": "50-60", "blocks": [
+         {"block": "Warm-up (10 min)", "items": ["Hip 90/90 flow 2x6", "Band external rotations 2x12", "Monster walks 2x15 steps each way"]},
+         {"block": "Strength (30-35 min)", "items": ["Romanian deadlift 3x10", "Half-kneeling dumbbell press 3x8/arm", "Step-ups 3x10/leg", "Side-lying clamshells (band) 2x15", "Side plank with hip abduction 3x20 sec/side"]},
+         {"block": "Finisher (5-10 min)", "items": ["Carry complex x2 rounds: 20 yd suitcase carry R, 20 yd suitcase carry L, 20 yd farmer carry"]}]}]},
+    {"phase": 2, "name": "Build", "weeks": [5, 8], "days_per_week": 4,
+     "focus": "Progressive strength and conditioning. Add load and volume.",
+     "days": [
+       {"day": 1, "name": "Lower Body Strength", "minutes": "55-60", "blocks": [
+         {"block": "Strength", "items": ["Back squat 4x6 (progress load weekly)", "Bulgarian split squat 3x8/leg", "Hip thrust 3x10", "Nordic curl (assisted) 2x6", "Calf raises 3x12"]},
+         {"block": "Finisher", "items": ["Sled push 4x20 yards"]}]},
+       {"day": 2, "name": "Upper Body Push/Pull", "minutes": "50-55", "blocks": [
+         {"block": "Strength", "items": ["Bench press (DB or barbell) 4x6", "Pull-ups (band assisted if needed) 4x5-8", "One-arm dumbbell row 3x8/arm", "Band face pulls 3x15", "Pallof press 3x10/side"]},
+         {"block": "Finisher", "items": ["Push-up + row complex 3x12 total"]}]},
+       {"day": 3, "name": "Conditioning", "minutes": "45-50", "blocks": [
+         {"block": "Circuit x5 rounds (rest 2 min)", "items": ["30 sec sprint (bike/row/run)", "40 yd farmer carry", "10 med ball slams"]},
+         {"block": "Core finisher", "items": ["Ab wheel or stability ball rollouts 3x8"]}]},
+       {"day": 4, "name": "Posterior Chain + Core", "minutes": "50-55", "blocks": [
+         {"block": "Strength", "items": ["Deadlift 4x5 (moderate to heavy)", "Good morning 3x10", "Barbell hip thrust 3x8", "Side plank rows (band) 3x8/side", "Copenhagen plank 2x15 sec/side"]}]}]},
+    {"phase": 3, "name": "Perform", "weeks": [9, 12], "days_per_week": 4,
+     "focus": "Explosive strength, power and recovery.",
+     "days": [
+       {"day": 1, "name": "Power", "minutes": "50-55", "blocks": [
+         {"block": "Power", "items": ["Hang clean 5x3 (light/moderate, focus on speed)", "Box jumps 4x5", "Broad jump 3x5", "Med ball rotational slam 3x8/side", "Farmer carry sprint 3x30 yards"]}]},
+       {"day": 2, "name": "Strength", "minutes": "55-60", "blocks": [
+         {"block": "Strength", "items": ["Tempo squat (3 sec down) 4x5", "Romanian deadlift 4x6", "Overhead press 4x6", "Chin-ups weighted/bodyweight 4x6-8", "Side plank reach-throughs 3x8/side"]}]},
+       {"day": 3, "name": "Conditioning + Agility", "minutes": "50-55", "blocks": [
+         {"block": "Conditioning", "items": ["Sprint intervals 6x40 yards (walk back = rest)", "Agility ladder drills 10 min", "Shuttle runs (5-10-5) x6", "Sled drag (backward) 3x20 yards"]}]},
+       {"day": 4, "name": "Recovery + Mobility", "minutes": "45", "blocks": [
+         {"block": "Recovery", "items": ["Full-body mobility flow (hips, shoulders, T-spine) 20 min", "Light conditioning (bike/row) 10 min", "Core stability (bird dogs, dead bugs, side planks) 10 min", "Breathing drills (90/90 hip lift with breathing) 5 min"]}]}]}
+  ]
+}

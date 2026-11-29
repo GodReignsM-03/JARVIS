@@ -79,7 +79,8 @@ async def dashboard():
         from . import fitness, gcal
         return {"reminders": rem, "overdue": overdue, "water": tools.water_status(), "activity": act,
                 "month_usd": round(spend.month_to_date(), 2), "calendar_connected": gcal.connected(),
-                "calendar_today": gcal.today_events(), "fuel": fitness.nutrition_today()}
+                "calendar_today": gcal.today_events(), "fuel": fitness.nutrition_today(),
+                "training": fitness.program_status()}
     return await asyncio.to_thread(build)
 
 
