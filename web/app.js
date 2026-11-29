@@ -474,7 +474,8 @@ async function boot() {
     const h = await (await fetch("/api/health")).json();
     $("d-model").textContent = (h.brain_configured ? h.model : h.model + " (no key)") + (h.fast ? " · fast" : "");
     $("d-voice").textContent = h.voice_loaded ? "Jarvis H · AI 2.5" : "not installed";
-    $("d-version").textContent = h.version || "—";
+    $("d-version").textContent = (h.mark ? h.mark + " · " : "") + (h.version || "—");
+    $("mark").textContent = h.mark || "";
     if (h.server && h.server.cpus) $("d-server").textContent = `${h.server.cpus} cores · voice test ${h.server.voice_benchmark_s} s`;
   } catch (_) { $("d-model").textContent = "server offline"; }
   captionJarvis("Hello, sir.");
@@ -484,3 +485,8 @@ async function boot() {
   setMode(recog ? saved : "tap");   // "Hey Jarvis" is on by default
 }
 $("boot").addEventListener("click", boot, { once: true });
+
+// Show the Mark on the wake screen before the first tap.
+fetch("/api/health").then((r) => r.json()).then((h) => {
+  if (h.mark) { $("boot-mark").textContent = h.mark.replace("MK", "MARK"); $("mark").textContent = h.mark; }
+}).catch(() => {});

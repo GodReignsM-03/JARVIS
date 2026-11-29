@@ -52,3 +52,4 @@ def version() -> str:
 
 
 VERSION = version()
+MARK = (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").exists() else "MK ?"

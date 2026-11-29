@@ -43,6 +43,7 @@ async def health():
     return {
         "ok": True,
         "version": config.VERSION,
+        "mark": config.MARK,
         "model": config.MODEL,
         "model_known": config.MODEL in config.KNOWN_MODELS,
         "brain_configured": config.brain_configured(),
