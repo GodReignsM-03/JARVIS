@@ -28,9 +28,11 @@ const { chromium } = require('playwright');
   await say('protein averaged one hundred thirty grams this week', 300);
   console.log('after echo, status:', await p.textContent('#status'));
   await say('actually skip that and log a bottle of water', 2500);
-  await say('thanks jarvis');                     // ends the conversation
+  await say('thanks jarvis', 2500);
+  console.log('status after "thanks jarvis" (should stay in conversation):', await p.textContent('#status'));
+  await say("that's all, jarvis");                     // ends the conversation
   await p.waitForTimeout(500);
-  console.log('status after "thanks jarvis":', await p.textContent('#status'));
+  console.log("status after \"that's all\":", await p.textContent('#status'));
   await say('and one more thing', 900);           // should be ignored now
   console.log('sent to brain:', JSON.stringify(asked));
   console.log((await p.evaluate(() => flightReport())).split('\n').slice(0, 14).join('\n'));

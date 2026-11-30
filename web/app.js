@@ -6,7 +6,7 @@ const FINISH_MS = 700;   // pause after unconfirmed words
 const FINAL_MS = 350;    // shorter pause once the browser has confirmed the phrase is finished
 // Conversation mode: after "Jarvis", just keep talking. 30 s of quiet (or "that's all") ends the conversation.
 const FOLLOW_UP_MS = 30000;
-const END_CONVO = /\b(that'?s all|that is all|thanks?,? jarvis|thank you,? jarvis|good ?bye|bye,? jarvis|never ?mind|we'?re done|i'?m good)\b/i;
+const END_CONVO = /\b(that'?s all|that is all|that'?s it for now|good ?bye|bye,? jarvis|good ?night|never ?mind|we'?re done|i'?m done)\b/i;
 let endAfterReply = false;
 // Browsers often mishear "Jarvis"; accept the common near-misses.
 const WAKE = /\b(?:hey|hi|ok|okay|yo)?\s*,?\s*(?:jarvis|jarvas|jervis|javis|jarvi|garvis|travis|jarvie)\b[\s,.!?]*/i;
@@ -534,7 +534,8 @@ function setupRecognition() {
     } else if (wake) {
       command = text.slice(wake.index + wake[0].length);  // drop anything said before "Jarvis"
     }
-    if (END_CONVO.test(text) && !command.trim()) command = text;  // "thanks, Jarvis" still gets a reply, then ends
+    if (wake && !command.trim() && wake.index > 0) command = text.slice(0, wake.index);  // "…, Jarvis." at the end
+    if (END_CONVO.test(text) && !command.trim()) command = text;  // "goodbye, Jarvis" still gets a reply, then ends
     awakeUntil = Math.max(awakeUntil, Date.now() + FOLLOW_UP_MS);  // you're talking: keep the conversation open
     setPhase("listening", "In conversation");
     captionYou(command);
@@ -545,7 +546,13 @@ function setupRecognition() {
     finishTimer = setTimeout(() => {
       resultsBase = resultsLen;
       const t = command.trim();
-      if (!t) { awakeUntil = Date.now() + FOLLOW_UP_MS; return; }  // just "Jarvis": wait for the request
+      if (!t) {                                                   // just "Jarvis": acknowledge instantly, then listen
+        awakeUntil = Date.now() + FOLLOW_UP_MS;
+        rec("wake-only", {});
+        captionJarvis("Yes, sir?"); say("Yes, sir?");
+        playQueue.then(() => { if (phase !== "thinking") setPhase("listening", "In conversation"); });
+        return;
+      }
       endAfterReply = END_CONVO.test(t);
       rec("sent", { text: t, waited_s: ((performance.now() - lastHeardAt) / 1000).toFixed(2) });
       $("caption-you").classList.add("sent");  // your words turn white: he's got them

@@ -221,7 +221,7 @@ async def warm_up():
     await brain.warm_up()
     # Load the voice and pre-render the greeting so the first words are instant.
     if await asyncio.to_thread(voice.load):
-        for line in ["Hello, sir."]:
+        for line in ["Hello, sir.", "Yes, sir?"]:
             await asyncio.to_thread(voice.speak, line)
         # Measure this server's voice speed once, so Diagnostics can show it.
         import os

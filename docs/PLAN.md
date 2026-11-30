@@ -335,3 +335,8 @@ Each criterion is tested on your real iPhone and PC, with real accounts, not moc
 - All [V] items get verified during phase 0/1 before anything depends on them.
 
 **Business note (not legal advice):** decide whether Cross Spur sells under God Reigns LLC (possibly with Cross Spur registered as a trade name) before you take preorder money. Set a written ship date, and follow the FTC's mail-order rule on delays and refunds.
+
+> ## Backlog (owner's ideas, not yet scheduled)
+> - **Fun wake-ups:** custom wake phrases (e.g. "Wake up, daddy's home") alongside "Jarvis".
+> - **Clap to wake:** a double clap detected by the microphone.
+> - **No "Tap to wake":** start automatically when opened as the installed app, where the browser allows sound without a tap.
