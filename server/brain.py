@@ -199,10 +199,29 @@ def _trim(history: list[dict]) -> None:
         del history[:cut]
 
 
+def _short(c, limit: int = 500):
+    if isinstance(c, str) and len(c) > limit:
+        return c[:limit] + " …(older result shortened)"
+    return c
+
+
 def _api_messages(history: list[dict]) -> list[dict]:
     """The conversation as sent to Claude. The newest message gets a cache mark, so next time everything before
     it is read from cache (about 1/20 the price) instead of being paid for in full again on every step."""
-    msgs = [{"role": m["role"], "content": m["content"]} for m in history]
+    # Older turns are sent slimmer: the status block (time, calendar, reminders...) only matters on the newest
+    # message, and old lookup results (email lists, calendars) are cut short. Both only ever change a turn once it
+    # is past, so the cached copy stays valid.
+    last_plain = max((i for i, m in enumerate(history) if m.get("plain")), default=-1)
+    msgs = []
+    for i, m in enumerate(history):
+        content = m["content"]
+        if i < last_plain and isinstance(content, list):
+            if m.get("plain") and len(content) > 1:
+                content = content[1:]
+            elif m["role"] == "user":
+                content = [{**b, "content": _short(b.get("content"))} if b.get("type") == "tool_result" else b
+                           for b in content]
+        msgs.append({"role": m["role"], "content": content})
     if msgs and isinstance(msgs[-1]["content"], list):
         content = [dict(b) for b in msgs[-1]["content"]]
         for b in reversed(content):

@@ -22,6 +22,7 @@ const $ = (id) => document.getElementById(id);
 let audioCtx = null, analyser = null;
 let mode = "tap";             // "tap" or "wake"
 let phase = "idle";           // idle | listening | thinking | speaking | error
+let heldForLater = "";        // something you said while he was working; sent when he's done
 let awakeUntil = 0;           // wake mode: accepting a command until this time
 let recog = null, recogOn = false, recogWanted = false;
 let heard = "", finishTimer = null;
@@ -431,6 +432,14 @@ async function ask(text, heardAt) {
 
 function afterTurn() {
   if (phase === "error") return;
+  if (heldForLater && !endAfterReply) {
+    const t = heldForLater; heldForLater = "";
+    rec("sent", { text: t, waited_s: "held" });
+    captionYou(t); $("caption-you").classList.add("sent");
+    ask(t, performance.now());
+    return;
+  }
+  heldForLater = "";
   if (endAfterReply) { awakeUntil = 0; endAfterReply = false; }
   if (mode === "wake") {
     const open = Date.now() < awakeUntil;
@@ -539,6 +548,15 @@ function setupRecognition() {
     let command = text;
     const wake = text.match(WAKE);
     const busy = phase === "speaking" || phase === "thinking";
+    if (busy && phase === "thinking" && !STOP.test(text) && (wake || inConversation()) && !isEcho(text)) {
+      // He's working (e.g. clearing 300 emails). Cutting in would abandon that, so hold what you said
+      // and send it the moment he's done.
+      if (anyInterim) return;
+      resultsBase = e.results.length;
+      const q = (wake ? text.slice(wake.index + wake[0].length) : text).trim();
+      if (q) { heldForLater = q; rec("held", { text: q }); showHearing(text, "Got it. I'll answer that as soon as I finish this"); }
+      return;
+    }
     if (busy) {
       // His own voice can leak into the mic, so while he's busy only "Jarvis …" or a stop word count.
       if (wake) { interrupt(); command = text.slice(wake.index + wake[0].length); awakeUntil = Date.now() + FOLLOW_UP_MS; }
@@ -598,6 +616,10 @@ function startRecog() {
   if (!recog || recogOn) return;
   try { recog.start(); recogOn = true; resultsBase = 0; } catch (_) {}
 }
+// A long job (a big email cleanup) must not use up the conversation window: it only counts down while he's free.
+setInterval(() => {
+  if ((phase === "thinking" || phase === "speaking") && awakeUntil > Date.now()) awakeUntil = Math.max(awakeUntil, Date.now() + FOLLOW_UP_MS);
+}, 1000);
 // Watchdog: browsers quietly stop listening now and then; restart if we should be listening.
 setInterval(() => { if (recogWanted && !recogOn) startRecog(); }, 4000);
 
