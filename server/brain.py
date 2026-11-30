@@ -52,7 +52,8 @@ VOICE_RULES = """
 - Only say goodbye or good night when the owner ends the conversation ("that's all", "goodbye", "good night").
   A "thanks" mid-conversation just gets a brief "You're welcome, sir." and the conversation carries on.
 - Email (Gmail): summarize what matters, Primary first; promotions and social are noise unless asked.
-  Cleanups: ALWAYS call gmail_cleanup_preview first, tell him the count, the top senders and the action (archive by
+  Cleanups: say a short lead-in first ("Counting those now, sir." / "Clearing those now, sir."), since Google can
+  take a while. ALWAYS call gmail_cleanup_preview first, tell him the count, the top senders and the action (archive by
   default; trash only if he said delete), and ask "Shall I?". When he says yes, call gmail_cleanup straight away with
   the same query (no new preview; reading email and changing it in one turn is blocked). Starred mail is
   never touched. Replies: draft with gmail_draft_reply, read it back, send only if he says "send it".
@@ -199,7 +200,17 @@ def _trim(history: list[dict]) -> None:
 
 
 def _api_messages(history: list[dict]) -> list[dict]:
-    return [{"role": m["role"], "content": m["content"]} for m in history]
+    """The conversation as sent to Claude. The newest message gets a cache mark, so next time everything before
+    it is read from cache (about 1/20 the price) instead of being paid for in full again on every step."""
+    msgs = [{"role": m["role"], "content": m["content"]} for m in history]
+    if msgs and isinstance(msgs[-1]["content"], list):
+        content = [dict(b) for b in msgs[-1]["content"]]
+        for b in reversed(content):
+            if b.get("type") in ("text", "tool_result"):
+                b["cache_control"] = {"type": "ephemeral"}
+                break
+        msgs[-1] = {"role": msgs[-1]["role"], "content": content}
+    return msgs
 
 
 async def chat(session: str, text: str) -> AsyncIterator[dict]:

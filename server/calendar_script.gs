@@ -7,7 +7,7 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, error: "bad request" }); }
   if (req.secret !== SECRET) return out({ ok: false, error: "unauthorized" });
   try {
-    if (req.action === "ping") return out({ ok: true, features: ["calendar", "gmail"],
+    if (req.action === "ping") return out({ ok: true, features: ["calendar", "gmail"], script_version: 2,
       calendars: CalendarApp.getAllOwnedCalendars().map(c => c.getName()) });
     if (req.action === "mail_counts") return out(mailCounts());
     if (req.action === "mail_search") return out(mailSearch(req.query, req.max || 15));
@@ -95,10 +95,12 @@ function mailRead(id) {
 }
 
 function mailPreview(query) {
+  // Counting is quick; senders come from the newest 40 in one batch call (opening all 500 one by one took 25+ s).
   const threads = GmailApp.search(safeQuery(query), 0, 500), senders = {};
-  threads.forEach(t => { const f = t.getMessages()[0].getFrom().replace(/<.*>/, "").trim(); senders[f] = (senders[f] || 0) + 1; });
+  GmailApp.getMessagesForThreads(threads.slice(0, 40)).forEach(m => {
+    const f = m[0].getFrom().replace(/<.*>/, "").replace(/"/g, "").trim(); senders[f] = (senders[f] || 0) + 1; });
   const top = Object.keys(senders).sort((a, b) => senders[b] - senders[a]).slice(0, 6).map(k => k + " (" + senders[k] + ")");
-  return { ok: true, query: safeQuery(query), count: threads.length, top_senders: top, capped_at_500: threads.length === 500 };
+  return { ok: true, query: safeQuery(query), count: threads.length, top_senders: top, senders_from_newest: Math.min(40, threads.length), capped_at_500: threads.length === 500 };
 }
 
 function mailCleanup(query, op, max) {

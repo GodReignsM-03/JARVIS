@@ -40,10 +40,10 @@ async def run_forever() -> None:
         try:
             from . import gmail
             if gcal.connected():
-                if not gmail.ready() and time.time() - _last_ping[0] > 300:
+                if (not gmail.ready() or not gmail.script_current()) and time.time() - _last_ping[0] > 300:
                     _last_ping[0] = time.time()
                     await asyncio.to_thread(gmail.check_ready)
-                elif gmail.ready() and time.time() - gmail._counts["at"] > 300:
+                if gmail.ready() and time.time() - gmail._counts["at"] > 300:
                     await asyncio.to_thread(gmail.counts, True)  # keep inbox counts fresh in the background
         except Exception as e:
             print(f"[gmail] {type(e).__name__}: {e}", flush=True)

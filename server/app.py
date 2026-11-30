@@ -83,7 +83,7 @@ async def dashboard():
                 "calendar_today": gcal.today_events(), "fuel": fitness.nutrition_today(),
                 "training": fitness.program_status(),
                 "priorities": weekly.current_priorities(),
-                "gmail_ready": gmail.ready(), "mail": gmail.counts()}
+                "gmail_ready": gmail.ready(), "gscript_current": gmail.script_current(), "mail": gmail.counts()}
     return await asyncio.to_thread(build)
 
 

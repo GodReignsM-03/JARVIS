@@ -14,10 +14,13 @@ def _obj(props, required):
     return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
 
 
+SLOW = {"mail_preview": 60, "mail_cleanup": 120, "mail_counts": 45}  # seconds to wait for Google
+
+
 def _call(action: str, **params) -> dict:
     if not gcal.connected():
         return {"ok": False, "error": "Google isn't connected yet."}
-    r = gcal._call(action, **params)
+    r = gcal._call(action, timeout=SLOW.get(action, 30), **params)
     if not r.get("ok") and "unknown action" in str(r.get("error", "")):
         db.set_setting("gmail_ready", "no")
         return {"ok": False, "error": UPDATE_MSG}
@@ -30,12 +33,21 @@ def ready() -> bool:
     return db.get_setting("gmail_ready") == "yes"
 
 
+SCRIPT_VERSION = 2  # bump when calendar_script.gs changes, so the "Update Google script" chip reappears
+
+
+def script_current() -> bool:
+    return int(db.get_setting("gscript_version") or 0) >= SCRIPT_VERSION
+
+
 def check_ready() -> bool:
     """Ask the script what it supports (used after the owner updates it)."""
     r = gcal._call("ping")
     ok = bool(r.get("ok")) and "gmail" in (r.get("features") or [])
     db.set_setting("gmail_ready", "yes" if ok else "no")
-    return ok
+    if r.get("ok"):
+        db.set_setting("gscript_version", str(r.get("script_version") or 1))
+    return ok and script_current()
 
 
 def counts(refresh: bool = False) -> dict | None:
@@ -80,6 +92,8 @@ def gmail_cleanup_preview(query: str) -> dict:
 def gmail_cleanup(query: str, action: str) -> dict:
     _counts["at"] = 0
     r = _call("mail_cleanup", query=query, op=action, max=500)
+    if r.get("timed_out"):
+        r["error"] += " Run gmail_cleanup_preview again later to see what's left before saying anything about the result."
     if r.get("ok"):
         db.log("email cleanup", f"{action} {r.get('count')} ({query})")
     return r

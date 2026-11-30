@@ -27,16 +27,22 @@ def connected() -> bool:
     return bool(db.get_setting("gcal_url"))
 
 
-def _call(action: str, url: str | None = None, **params) -> dict:
+def _call(action: str, url: str | None = None, timeout: int = 25, **params) -> dict:
     url = url or db.get_setting("gcal_url")
     if not url:
         return {"ok": False, "error": "Google Calendar isn't connected yet."}
     body = json.dumps({"secret": secret(), "action": action, **params}).encode()
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=25) as r:  # Google redirects once; urllib follows it
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # Google redirects once; urllib follows it
             raw = r.read().decode("utf-8", "replace")
+    except TimeoutError:
+        return {"ok": False, "timed_out": True, "error": "Google took too long to answer. It may still be finishing on "
+                                                         "Google's side, so don't assume nothing happened."}
     except Exception as e:
+        if "timed out" in str(e):
+            return {"ok": False, "timed_out": True, "error": "Google took too long to answer. It may still be "
+                                                             "finishing on Google's side, so don't assume nothing happened."}
         return {"ok": False, "error": f"Couldn't reach Google ({type(e).__name__})."}
     try:
         return json.loads(raw)

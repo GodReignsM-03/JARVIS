@@ -188,7 +188,7 @@ async function refreshPanels() {
       fill("p-calendar", d.calendar_today, (e) => `<b>${esc(e.when.includes("all day") ? "All day" : e.when.split(", ").pop().split(" to ")[0])}</b><span>${esc(e.title)}</span>`, "Nothing today.");
     }
     $("cal-btn").hidden = !!d.calendar_connected;
-    $("mail-btn").hidden = !d.calendar_connected || !!d.gmail_ready;
+    $("mail-btn").hidden = !d.calendar_connected || (!!d.gmail_ready && !!d.gscript_current);
     $("p-mail").textContent = !d.gmail_ready ? "Not on yet"
       : d.mail ? `${d.mail.inbox_unread_primary} unread · ${d.mail.promotions + d.mail.social + d.mail.updates} clutter` : "—";
     if (d.priorities) fill("p-priorities", d.priorities, (x) => `<span>${esc(x)}</span>`, "Set in your weekly check-in.");
