@@ -13,19 +13,35 @@ from . import config
 URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 MODEL = "whisper-large-v3-turbo"
 # Primes Whisper with words you use, so "Jarvis" and names come out right.
+# Groq sits behind a security filter that blocks Python's default client signature, so identify ourselves.
+UA = {"User-Agent": "Jarvis/1.0 (personal assistant)", "Accept": "application/json"}
 PROMPT = "Jarvis, sir. Remind me. Cross Spur. Bible study. Rookie's Roadmap."
+
+
+def _reason(e: urllib.error.HTTPError) -> str:
+    """Groq's own explanation, shortened (never includes the key)."""
+    try:
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            return str(json.loads(raw).get("error", {}).get("message", raw))[:160]
+        except ValueError:
+            return raw.strip()[:160]
+    except Exception:
+        return ""
 
 
 def save_key(key: str) -> dict:
     key = key.strip()
     if not key.startswith("gsk_") or len(key) < 30 or any(c.isspace() for c in key):
         return {"ok": False, "error": "That doesn't look like a Groq API key (it should start with gsk_)."}
-    req = urllib.request.Request("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {key}"})
+    req = urllib.request.Request("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {key}", **UA})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             json.load(r)
     except urllib.error.HTTPError as e:
-        return {"ok": False, "error": f"Groq refused that key (HTTP {e.code})."}
+        why = _reason(e)
+        msg = "Groq says the key is invalid" if e.code == 401 else f"Groq blocked the request (HTTP {e.code})"
+        return {"ok": False, "error": f"{msg}: {why}" if why else msg}
     except urllib.error.URLError as e:
         return {"ok": False, "error": f"Couldn't reach Groq ({e.reason})."}
     sys.path.insert(0, str(config.ROOT / "scripts"))
@@ -52,13 +68,13 @@ def transcribe(wav: bytes) -> dict:
                  f'Content-Type: audio/wav\r\n\r\n'.encode() + wav + b"\r\n")
     parts.append(f"--{boundary}--\r\n".encode())
     req = urllib.request.Request(URL, data=b"".join(parts), method="POST", headers={
-        "Authorization": f"Bearer {key}", "Content-Type": f"multipart/form-data; boundary={boundary}"})
+        "Authorization": f"Bearer {key}", "Content-Type": f"multipart/form-data; boundary={boundary}", **UA})
     t0 = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             text = json.load(r).get("text", "").strip()
     except urllib.error.HTTPError as e:
-        return {"ok": False, "error": f"Groq error {e.code}", "ms": int((time.monotonic() - t0) * 1000)}
+        return {"ok": False, "error": f"Groq error {e.code}: {_reason(e)}", "ms": int((time.monotonic() - t0) * 1000)}
     except urllib.error.URLError as e:
         return {"ok": False, "error": f"Couldn't reach Groq ({e.reason})"}
     # Whisper sometimes "hears" these in near-silence; treat them as nothing.
