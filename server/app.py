@@ -153,6 +153,8 @@ async def tts(request: Request):
         # One phrase at a time, first come first served: the first sentence gets the whole processor
         # instead of competing with the rest of the answer (that competition cost ~4x on a small server).
         async with _tts_lock:
+            if await request.is_disconnected():  # you interrupted: don't make audio nobody will hear
+                return Response(status_code=204)
             audio = await asyncio.to_thread(voice.speak, body["text"], tone)
     except RuntimeError as e:
         return JSONResponse({"error": str(e)}, status_code=503)

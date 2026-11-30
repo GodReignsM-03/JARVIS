@@ -54,9 +54,11 @@ function captionJarvis(t, append) {
 }
 
 // ---------- Speaking ----------
+let ttsAbort = new AbortController();
 async function fetchSpeech(text, myGen) {
   const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }) });
+    body: JSON.stringify({ text }), signal: ttsAbort.signal });
+  if (r.status === 204) return null;
   if (!r.ok) throw new Error("voice unavailable");
   if (timing && timing.gen === myGen && timing.ttsMs == null) timing.ttsMs = +r.headers.get("X-TTS-ms") || 0;
   const buf = await r.arrayBuffer();
@@ -107,6 +109,7 @@ function say(text, myGen = gen, caption = false) {
 
 function interrupt() {
   gen++;
+  ttsAbort.abort(); ttsAbort = new AbortController();  // stop the server making audio for the old answer
   if (chatAbort) chatAbort.abort();
   chatAbort = null;
   if (currentSource) { try { currentSource.stop(); } catch (_) {} currentSource = null; }
@@ -443,7 +446,8 @@ class WhisperRecognition {
       if (!speaking) {
         floor = floor * 0.97 + Math.min(rms, 0.05) * 0.03;          // learns the room's background noise
         pre.push(frame); if (pre.length > 6) pre.shift();            // ~0.4 s before you start, so first words aren't clipped
-        if (rms > Math.max(floor * 3, 0.012)) {
+        const busy = phase === "speaking";
+        if (rms > Math.max(floor * (busy ? 5 : 3), busy ? 0.03 : 0.012)) {
           if (++loud >= 3) { speaking = true; clip = pre; pre = []; quiet = 0; showHearing("…"); lastHeardAt = performance.now(); }
         } else loud = 0;
       } else {
@@ -562,27 +566,15 @@ setInterval(() => { if (recogWanted && !recogOn) startRecog(); }, 4000);
 function inConversation() { return !endAfterReply && mode === "wake" && Date.now() < awakeUntil; }
 // Is the mic just hearing Jarvis's own voice from the speakers? Compare with what he's saying right now.
 function isEcho(text) {
-  const words = (t) => t.toLowerCase().replace(/[^a-z0-9' ]/g, " ").split(/\s+/).filter((w) => w.length > 2);
-  const heard = words(text), his = new Set(words($("caption-jarvis").textContent + " " + (window.__speaking || "")));
-  if (heard.length < 3) return true;  // too short to tell: don't cut him off for a cough or "uh"
-  return heard.filter((w) => his.has(w)).length / heard.length > 0.4;
-}
-
-// ---------- Flight recorder: what the mic heard, what Jarvis did with it, and how long it took ----------
-const FLIGHT = [];
-const t0 = performance.now();
-function rec(type, detail) {
-  FLIGHT.push({ t: ((performance.now() - t0) / 1000).toFixed(1), type, ...detail });
-  if (FLIGHT.length > 150) FLIGHT.shift();
-}
-function flightReport() {
-  const lines = [`JARVIS FLIGHT REPORT · ${document.getElementById("d-version").textContent} · ${new Date().toLocaleString()}`,
-    `Device: ${navigator.userAgent}`, `Mode: ${mode} · hearing: ${recog ? hearingMode : "none"} · standalone app: ${isStandalone}`, ""];
-  for (const f of FLIGHT) {
-    const rest = Object.entries(f).filter(([k]) => k !== "t" && k !== "type").map(([k, v]) => `${k}=${typeof v === "string" ? JSON.stringify(v) : v}`).join(" ");
-    lines.push(`[${f.t}s] ${f.type} ${rest}`);
-  }
-  return lines.join("\n");
+  const norm = (t) => t.toLowerCase().replace(/(\d+)[:.](\d+)/g, "$1 $2").replace(/[^a-z0-9' ]/g, " ").split(/\s+/).filter(Boolean);
+  const heard = norm(text);
+  const his = norm($("caption-jarvis").textContent + " " + (window.__speaking || ""));
+  if (!heard.length) return true;
+  const hisSet = new Set(his);
+  const shared = heard.filter((w) => hisSet.has(w)).length / heard.length;
+  // Echo = (nearly) the same words he's saying. Your own short answers ("Thursday, 9 to 7", "yes") don't match.
+  if (heard.length >= 3) return shared >= 0.7 && his.join(" ").includes(heard.slice(0, 3).join(" "));
+  return shared === 1 && his.slice(-heard.length).join(" ") === heard.join(" ");
 }
 
 // Shows what the mic is hearing (faint), so you always know whether he heard you.

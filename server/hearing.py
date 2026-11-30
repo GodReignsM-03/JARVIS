@@ -15,7 +15,12 @@ MODEL = "whisper-large-v3-turbo"
 # Primes Whisper with words you use, so "Jarvis" and names come out right.
 # Groq sits behind a security filter that blocks Python's default client signature, so identify ourselves.
 UA = {"User-Agent": "Jarvis/1.0 (personal assistant)", "Accept": "application/json"}
-PROMPT = "Jarvis, sir. Remind me. Cross Spur. Bible study. Rookie's Roadmap."
+# No hint text: Whisper tends to repeat hint words back when it hears near-silence ("Rookie's Roadmap.").
+
+
+HALLUCINATIONS = {"", "you", "thank you", "thank you very much", "thanks for watching", "thanks for watching!",
+                  "bye", "bye bye", "uh", "um", "hmm", "so", "please subscribe", "subtitles by the amara.org community",
+                  "rookie's roadmap", "the end", "music"}
 
 
 def _reason(e: urllib.error.HTTPError) -> str:
@@ -61,8 +66,7 @@ def transcribe(wav: bytes) -> dict:
         return {"ok": False, "error": "Whisper hearing isn't set up."}
     boundary = uuid.uuid4().hex
     parts = []
-    for name, value in [("model", MODEL), ("language", "en"), ("temperature", "0"), ("response_format", "json"),
-                        ("prompt", PROMPT)]:
+    for name, value in [("model", MODEL), ("language", "en"), ("temperature", "0"), ("response_format", "json")]:
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="clip.wav"\r\n'
                  f'Content-Type: audio/wav\r\n\r\n'.encode() + wav + b"\r\n")
@@ -78,6 +82,6 @@ def transcribe(wav: bytes) -> dict:
     except urllib.error.URLError as e:
         return {"ok": False, "error": f"Couldn't reach Groq ({e.reason})"}
     # Whisper sometimes "hears" these in near-silence; treat them as nothing.
-    if text.lower().strip(" .!?") in {"", "you", "thank you", "thanks for watching", "bye", "uh", "um"}:
+    if text.lower().strip(" .!?,") in HALLUCINATIONS:
         text = ""
     return {"ok": True, "text": text, "ms": int((time.monotonic() - t0) * 1000)}
