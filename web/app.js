@@ -118,6 +118,8 @@ function interrupt() {
 function showTiming() {
   const t = timing, f = (ms) => (ms / 1000).toFixed(2) + " s";
   if (!t || !t.voiceAt) return;
+  rec("timing", { you_stop_to_voice: f(t.voiceAt - t.heardAt), pause: f(t.sentAt - t.heardAt),
+    brain: t.brainAt ? f(t.brainAt - t.sentAt) : "-", voice: t.brainAt ? f(t.voiceAt - t.brainAt) : "-" });
   $("m-total").textContent = f(t.voiceAt - t.heardAt);
   $("m-pause").textContent = f(t.sentAt - t.heardAt);
   $("m-brain").textContent = t.brainAt ? f(t.brainAt - t.sentAt) : "—";
@@ -205,6 +207,11 @@ async function refreshPanels() {
 setInterval(() => {
   $("s-time").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }, 1000);
+
+$("flight-copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(flightReport()); $("flight-copy").textContent = "Copied: paste it to Claude"; }
+  catch (e) { $("flight-copy").textContent = "Couldn't copy: " + e.message; }
+});
 
 // ---------- Google Calendar setup ----------
 $("cal-btn").addEventListener("click", () => { $("cal-setup").hidden = false; });
@@ -343,6 +350,9 @@ async function ask(text, heardAt) {
         buf = buf.slice(i + 2);
         if (!line.trim() || myGen !== gen) continue;
         const ev = JSON.parse(line);
+        if (ev.type === "sentence") rec("jarvis-said", { text: ev.text });
+        if (ev.type === "action") rec("action", { tool: ev.tool, ok: ev.ok });
+        if (ev.type === "error") rec("error", { message: ev.message });
         if (ev.type === "sentence") {
           if (!gotAny && timing && timing.gen === myGen) timing.brainAt = performance.now();
           gotAny = true;
@@ -407,6 +417,7 @@ function setupRecognition() {
     }
     text = text.replace(/\s+/g, " ").trim();
     if (!text) return;
+    if (!anyInterim) rec("heard", { text, phase, inConversation: inConversation() });
     lastHeardAt = performance.now();
     showHearing(text);
 
@@ -418,14 +429,16 @@ function setupRecognition() {
       if (wake) { interrupt(); command = text.slice(wake.index + wake[0].length); awakeUntil = Date.now() + FOLLOW_UP_MS; }
       else if (STOP.test(text)) { interrupt(); afterTurn(); resultsBase = e.results.length; return; }
       else if (inConversation() && !anyInterim && !isEcho(text)) {
+        rec("cut-in", { text });
         interrupt();                         // you talked over him mid-conversation: he stops and listens
       } else {
-        if (!anyInterim) { resultsBase = e.results.length; showHearing(text, isEcho(text) ? "" : "I'm still talking. Say “Jarvis” to cut in"); }
+        if (!anyInterim) { resultsBase = e.results.length; rec("ignored", { why: isEcho(text) ? "his own echo" : "he was talking", text });
+          showHearing(text, isEcho(text) ? "" : "I'm still talking. Say “Jarvis” to cut in"); }
         return;
       }
     } else if (mode === "wake" && Date.now() > awakeUntil) {
       if (!wake) {                             // not for Jarvis: forget it once the browser has finalized it
-        if (!anyInterim) { resultsBase = e.results.length; showHearing(text, "say “Jarvis” first"); }
+        if (!anyInterim) { resultsBase = e.results.length; rec("ignored", { why: "no wake word", text }); showHearing(text, "say “Jarvis” first"); }
         return;
       }
       command = text.slice(wake.index + wake[0].length);
@@ -447,12 +460,14 @@ function setupRecognition() {
       if (!t) { awakeUntil = Date.now() + FOLLOW_UP_MS; return; }  // just "Jarvis": wait for the request
       if (mode === "tap") stopListening();
       endAfterReply = END_CONVO.test(t);
+      rec("sent", { text: t, waited_s: ((performance.now() - lastHeardAt) / 1000).toFixed(2) });
       $("caption-you").classList.add("sent");  // your words turn white: he's got them
       ask(t, lastHeardAt);
     }, anyInterim ? FINISH_MS : FINAL_MS);
   };
-  recog.onend = () => { recogOn = false; resultsBase = 0; if (recogWanted) setTimeout(startRecog, 150); };
+  recog.onend = () => { recogOn = false; resultsBase = 0; rec("mic-restart", {}); if (recogWanted) setTimeout(startRecog, 150); };
   recog.onerror = (e) => {
+    rec("mic-error", { error: e.error });
     if (e.error === "network") showHearing("", "the hearing service is unreachable; check your internet");
     if (e.error === "audio-capture") showHearing("", "no microphone found");
     if (e.error === "not-allowed") { recogWanted = false; setPhase("error", "mic blocked"); captionJarvis("I need microphone permission, sir."); }
@@ -472,6 +487,23 @@ function isEcho(text) {
   const heard = words(text), his = new Set(words($("caption-jarvis").textContent + " " + (window.__speaking || "")));
   if (heard.length < 3) return true;  // too short to tell: don't cut him off for a cough or "uh"
   return heard.filter((w) => his.has(w)).length / heard.length > 0.4;
+}
+
+// ---------- Flight recorder: what the mic heard, what Jarvis did with it, and how long it took ----------
+const FLIGHT = [];
+const t0 = performance.now();
+function rec(type, detail) {
+  FLIGHT.push({ t: ((performance.now() - t0) / 1000).toFixed(1), type, ...detail });
+  if (FLIGHT.length > 150) FLIGHT.shift();
+}
+function flightReport() {
+  const lines = [`JARVIS FLIGHT REPORT · ${document.getElementById("d-version").textContent} · ${new Date().toLocaleString()}`,
+    `Device: ${navigator.userAgent}`, `Mode: ${mode} · recognition: ${recog ? "browser" : "none"} · standalone app: ${isStandalone}`, ""];
+  for (const f of FLIGHT) {
+    const rest = Object.entries(f).filter(([k]) => k !== "t" && k !== "type").map(([k, v]) => `${k}=${typeof v === "string" ? JSON.stringify(v) : v}`).join(" ");
+    lines.push(`[${f.t}s] ${f.type} ${rest}`);
+  }
+  return lines.join("\n");
 }
 
 // Shows what the mic is hearing (faint), so you always know whether he heard you.
