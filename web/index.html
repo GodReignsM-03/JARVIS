@@ -82,10 +82,26 @@
       <button id="wake-toggle" class="chip" aria-pressed="false">Mic off</button>
       <button id="notify-btn" class="chip warn" hidden>Turn on reminders</button>
       <button id="cal-btn" class="chip warn" hidden>Connect calendar</button>
+      <button id="hear-btn" class="chip warn" hidden>Upgrade hearing</button>
       <form id="type-form" autocomplete="off">
         <input id="type-input" placeholder="Speak, or type here…" maxlength="500">
       </form>
     </footer>
+  </div>
+
+  <div id="hear-setup" class="modal" hidden>
+    <div class="modal-box">
+      <h2>Upgrade hearing (Whisper)</h2>
+      <ol class="steps">
+        <li><a class="chip" href="https://console.groq.com/keys" target="_blank" rel="noopener">1 · Open Groq API keys</a></li>
+        <li>2 · Sign in (Google works), click <b>Create API Key</b>, name it <b>jarvis</b>, click <b>Submit</b>, then <b>Copy</b>.</li>
+        <li>3 · Paste it here (stays hidden) and click Connect:
+          <input id="hear-key" type="password" placeholder="gsk_…" autocomplete="off">
+          <button id="hear-connect" class="chip">Connect</button></li>
+      </ol>
+      <div id="hear-msg" class="sub"></div>
+      <button id="hear-close" class="chip">Close</button>
+    </div>
   </div>
 
   <div id="cal-setup" class="modal" hidden>

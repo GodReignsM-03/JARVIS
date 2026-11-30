@@ -48,6 +48,7 @@ async def health():
         "model_known": config.MODEL in config.KNOWN_MODELS,
         "brain_configured": config.brain_configured(),
         "voice_loaded": voice.loaded(),
+        "hearing": config.hearing_mode(),
         "server": _server_info,
         "fast": config.FAST,
         "notification_devices": push.count(),
@@ -170,6 +171,23 @@ async def chat(request: Request):
             yield f"data: {json.dumps(ev)}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.post("/api/hearing/key")
+async def hearing_key(request: Request):
+    from . import hearing
+    key = str((await _small_json(request)).get("key", ""))
+    return await asyncio.to_thread(hearing.save_key, key)
+
+
+@app.post("/api/stt")
+async def stt(request: Request):
+    """One spoken clip (WAV, under ~2 MB) in, text out."""
+    from . import hearing
+    wav = await request.body()
+    if not wav or len(wav) > 2_500_000 or wav[:4] != b"RIFF":
+        raise HTTPException(400, "send a WAV clip")
+    return await asyncio.to_thread(hearing.transcribe, wav)
 
 
 @app.get("/api/conversation/recent")

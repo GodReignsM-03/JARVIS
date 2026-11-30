@@ -213,6 +213,20 @@ $("flight-copy").addEventListener("click", async () => {
   catch (e) { $("flight-copy").textContent = "Couldn't copy: " + e.message; }
 });
 
+// ---------- Whisper hearing setup ----------
+$("hear-btn").addEventListener("click", () => { $("hear-setup").hidden = false; });
+$("hear-close").addEventListener("click", () => { $("hear-setup").hidden = true; });
+$("hear-connect").addEventListener("click", async () => {
+  $("hear-msg").textContent = "Checking the key…";
+  try {
+    const r = await (await fetch("/api/hearing/key", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: $("hear-key").value }) })).json();
+    $("hear-key").value = "";
+    if (r.ok) { $("hear-msg").textContent = "Whisper hearing is on. Reloading…"; setTimeout(() => location.reload(), 1500); }
+    else $("hear-msg").textContent = "Not set: " + r.error;
+  } catch (e) { $("hear-msg").textContent = "Not set: " + e.message; }
+});
+
 // ---------- Google Calendar setup ----------
 $("cal-btn").addEventListener("click", () => { $("cal-setup").hidden = false; });
 $("cal-close").addEventListener("click", () => { $("cal-setup").hidden = true; });
@@ -398,9 +412,74 @@ setInterval(() => {
   if (mode === "wake" && phase === "listening" && Date.now() > awakeUntil) setPhase("idle", "say “Jarvis”");
 }, 1000);
 
+// ---------- Whisper hearing (when set up): our own always-on mic + speech detection + Whisper ----------
+// Behaves like the browser's SpeechRecognition (same start/stop/onresult), so all the listening logic is shared.
+class WhisperRecognition {
+  constructor() { this.results = []; this.active = false; }
+  start() {
+    this.active = true; this.results = [];
+    WhisperRecognition.current = this;
+    if (!WhisperRecognition.ready) WhisperRecognition.ready = WhisperRecognition.setup().catch((e) => {
+      WhisperRecognition.ready = null; this.active = false;
+      this.onerror && this.onerror({ error: e.name === "NotAllowedError" ? "not-allowed" : "audio-capture" });
+    });
+  }
+  stop() { if (!this.active) return; this.active = false; this.onend && this.onend(); }
+  static async setup() {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true,
+      autoGainControl: true, channelCount: 1 } });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    await ctx.resume();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(1024, 1, 1);  // 64 ms frames at 16 kHz
+    src.connect(proc); proc.connect(ctx.destination);   // output stays silent; this just keeps it running
+    let floor = 0.006, speaking = false, loud = 0, quiet = 0, pre = [], clip = [];
+    proc.onaudioprocess = (e) => {
+      const me = WhisperRecognition.current;
+      const x = e.inputBuffer.getChannelData(0);
+      let sum = 0; for (let i = 0; i < x.length; i++) sum += x[i] * x[i];
+      const rms = Math.sqrt(sum / x.length), frame = new Float32Array(x);
+      if (!me || !me.active) { pre = []; clip = []; speaking = false; loud = 0; return; }
+      if (!speaking) {
+        floor = floor * 0.97 + Math.min(rms, 0.05) * 0.03;          // learns the room's background noise
+        pre.push(frame); if (pre.length > 6) pre.shift();            // ~0.4 s before you start, so first words aren't clipped
+        if (rms > Math.max(floor * 3, 0.012)) {
+          if (++loud >= 3) { speaking = true; clip = pre; pre = []; quiet = 0; showHearing("…"); lastHeardAt = performance.now(); }
+        } else loud = 0;
+      } else {
+        clip.push(frame);
+        quiet = rms < Math.max(floor * 2, 0.008) ? quiet + 1 : 0;
+        if (quiet >= 11 || clip.length > 300) {                    // ~0.7 s of quiet ends it (or 19 s max)
+          speaking = false; loud = 0;
+          const c = clip; clip = [];
+          if (c.length > 10) WhisperRecognition.send(me, c, ctx.sampleRate);
+        }
+      }
+    };
+  }
+  static async send(me, frames, rate) {
+    const n = frames.reduce((a, f) => a + f.length, 0), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+    let o = 44; for (const f of frames) for (let i = 0; i < f.length; i++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, f[i])) * 0x7fff, true);
+    try {
+      const r = await (await fetch("/api/stt", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: buf })).json();
+      rec("whisper", { ok: r.ok, ms: r.ms, text: r.text || "", error: r.error || "" });
+      if (!r.ok) { showHearing("", "hearing service error: " + r.error); return; }
+      if (!r.text || !me.active) return;
+      const result = [{ transcript: r.text }]; result.isFinal = true;
+      me.results.push(result);
+      me.onresult && me.onresult({ resultIndex: me.results.length - 1, results: me.results });
+    } catch (e) { showHearing("", "couldn't reach the hearing service"); }
+  }
+}
+let hearingMode = "browser";
+
 // ---------- Listening ----------
 function setupRecognition() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const SR = hearingMode === "whisper" ? WhisperRecognition : (window.SpeechRecognition || window.webkitSpeechRecognition);
   if (!SR) { $("d-mode").textContent = "No speech recognition — type instead"; return; }
   recog = new SR();
   recog.lang = "en-US";
@@ -556,7 +635,9 @@ async function boot() {
   analyser.fftSize = 512;
   analyser.connect(audioCtx.destination);
   meter();
+  try { hearingMode = (await (await fetch("/api/health")).json()).hearing || "browser"; } catch (_) {}
   setupRecognition();
+  $("hear-btn").hidden = hearingMode === "whisper";
   fetch("/api/timezone", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) }).catch(() => {});
   if (permAsk) permAsk.then(() => setupNotifications()).catch(() => {}); else setupNotifications().catch(() => {});
@@ -565,7 +646,7 @@ async function boot() {
   try {
     const h = await (await fetch("/api/health")).json();
     $("d-model").textContent = (h.brain_configured ? h.model : h.model + " (no key)") + (h.fast ? " · fast" : "");
-    $("d-voice").textContent = h.voice_loaded ? "Jarvis H · AI 2.5" : "not installed";
+    $("d-voice").textContent = (h.voice_loaded ? "Jarvis H · AI 2.5" : "not installed") + " · hearing: " + (h.hearing === "whisper" ? "Whisper" : "browser");
     $("d-version").textContent = (h.mark ? h.mark + " · " : "") + (h.version || "—");
     $("mark").textContent = h.mark || "";
     if (h.server && h.server.cpus) $("d-server").textContent = `${h.server.cpus} cores · voice test ${h.server.voice_benchmark_s} s`;

@@ -53,3 +53,8 @@ def version() -> str:
 
 VERSION = version()
 MARK = (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").exists() else "MK ?"
+
+
+def hearing_mode() -> str:
+    """'whisper' once a Groq key is saved, else the browser's built-in speech recognition."""
+    return "whisper" if os.environ.get("GROQ_API_KEY") else "browser"
