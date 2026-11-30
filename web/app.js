@@ -577,7 +577,7 @@ function rec(type, detail) {
 }
 function flightReport() {
   const lines = [`JARVIS FLIGHT REPORT · ${document.getElementById("d-version").textContent} · ${new Date().toLocaleString()}`,
-    `Device: ${navigator.userAgent}`, `Mode: ${mode} · recognition: ${recog ? "browser" : "none"} · standalone app: ${isStandalone}`, ""];
+    `Device: ${navigator.userAgent}`, `Mode: ${mode} · hearing: ${recog ? hearingMode : "none"} · standalone app: ${isStandalone}`, ""];
   for (const f of FLIGHT) {
     const rest = Object.entries(f).filter(([k]) => k !== "t" && k !== "type").map(([k, v]) => `${k}=${typeof v === "string" ? JSON.stringify(v) : v}`).join(" ");
     lines.push(`[${f.t}s] ${f.type} ${rest}`);
