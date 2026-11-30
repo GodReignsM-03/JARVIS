@@ -314,6 +314,11 @@ from . import fitness  # noqa: E402
 TOOLS += fitness.TOOLS
 HANDLERS.update(fitness.HANDLERS)
 
+# MK IX: Gmail
+from . import gmail  # noqa: E402
+TOOLS += gmail.TOOLS
+HANDLERS.update(gmail.HANDLERS)
+
 # MK VI: weekly check-in
 from . import weekly  # noqa: E402
 TOOLS += weekly.TOOLS
@@ -351,6 +356,10 @@ def context_block() -> str:
     else:
         lines.append("Calendar: not connected.")
     lines += fitness.context_lines()
+    mc = gmail.counts() if gcal.connected() else None
+    if mc:
+        lines.append(f"Email: {mc.get('inbox_unread_primary')} unread in Primary; promotions {mc.get('promotions')}, "
+                     f"social {mc.get('social')}, updates {mc.get('updates')} in the inbox.")
     pr = weekly.current_priorities()
     lines.append("This week's priorities: " + ("; ".join(pr) if pr else "not set yet (set them in the weekly check-in)"))
     if mem:

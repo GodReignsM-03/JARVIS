@@ -9,6 +9,7 @@ import time
 from . import backup, db, gcal, proactive, push
 
 INTERVAL_S = 20
+_last_ping = [0.0]
 
 
 def fire_due() -> int:
@@ -36,6 +37,16 @@ async def run_forever() -> None:
                 await asyncio.to_thread(gcal.week_events, True)  # keep the calendar copy fresh in the background
         except Exception as e:
             print(f"[calendar] {type(e).__name__}: {e}", flush=True)
+        try:
+            from . import gmail
+            if gcal.connected():
+                if not gmail.ready() and time.time() - _last_ping[0] > 300:
+                    _last_ping[0] = time.time()
+                    await asyncio.to_thread(gmail.check_ready)
+                elif gmail.ready() and time.time() - gmail._counts["at"] > 300:
+                    await asyncio.to_thread(gmail.counts, True)  # keep inbox counts fresh in the background
+        except Exception as e:
+            print(f"[gmail] {type(e).__name__}: {e}", flush=True)
         try:
             await asyncio.to_thread(proactive.run_due)
         except Exception as e:

@@ -77,12 +77,13 @@ async def dashboard():
         overdue = [r for r in tools.routines_status()["routines"] if r["overdue"]]
         hidden = {"backup", "time zone", "nudges"}
         act = [a for a in tools.recent_activity(72)["activity"] if a["action"] not in hidden][:8]
-        from . import fitness, gcal, weekly
+        from . import fitness, gcal, gmail, weekly
         return {"reminders": rem, "overdue": overdue, "water": tools.water_status(), "activity": act,
                 "month_usd": round(spend.month_to_date(), 2), "calendar_connected": gcal.connected(),
                 "calendar_today": gcal.today_events(), "fuel": fitness.nutrition_today(),
                 "training": fitness.program_status(),
-                "priorities": weekly.current_priorities()}
+                "priorities": weekly.current_priorities(),
+                "gmail_ready": gmail.ready(), "mail": gmail.counts()}
     return await asyncio.to_thread(build)
 
 
@@ -90,6 +91,13 @@ async def dashboard():
 async def calendar_script():
     from . import gcal
     return Response(gcal.script_text(), media_type="text/plain")
+
+
+@app.post("/api/google/check")
+async def google_check():
+    """After updating the Google script: does it now support email?"""
+    from . import gmail
+    return {"ok": await asyncio.to_thread(gmail.check_ready)}
 
 
 @app.post("/api/calendar/connect")

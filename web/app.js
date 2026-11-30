@@ -155,6 +155,9 @@ const RECEIPT = {
   calendar_add: (r) => `Added to calendar: ${r.title}, ${r.when}`,
   calendar_move: (r) => `Moved: ${r.title}, ${r.when}`,
   calendar_delete: (r) => `Deleted from calendar: ${r.title}`,
+  gmail_cleanup: (r) => `Email: ${r.op === "trash" ? "trashed" : r.op === "archive" ? "archived" : "marked read"} ${r.count}`,
+  gmail_draft_reply: (r) => `Draft saved: reply to ${r.to}`,
+  gmail_send_draft: (r) => `Email sent to ${r.to}`,
 };
 function addReceipt(ev) {
   const fmt = RECEIPT[ev.tool];
@@ -185,6 +188,9 @@ async function refreshPanels() {
       fill("p-calendar", d.calendar_today, (e) => `<b>${esc(e.when.includes("all day") ? "All day" : e.when.split(", ").pop().split(" to ")[0])}</b><span>${esc(e.title)}</span>`, "Nothing today.");
     }
     $("cal-btn").hidden = !!d.calendar_connected;
+    $("mail-btn").hidden = !d.calendar_connected || !!d.gmail_ready;
+    $("p-mail").textContent = !d.gmail_ready ? "Not on yet"
+      : d.mail ? `${d.mail.inbox_unread_primary} unread · ${d.mail.promotions + d.mail.social + d.mail.updates} clutter` : "—";
     if (d.priorities) fill("p-priorities", d.priorities, (x) => `<span>${esc(x)}</span>`, "Set in your weekly check-in.");
     if (d.training) {
       const t = d.training;
@@ -252,6 +258,27 @@ $("cal-connect").addEventListener("click", async () => {
       setTimeout(() => { $("cal-setup").hidden = true; refreshPanels(); }, 1500);
     } else $("cal-msg").textContent = "Not connected: " + (r.error || "unknown problem");
   } catch (e) { $("cal-msg").textContent = "Not connected: " + e.message; }
+});
+
+// ---------- Email (same Google script, updated) ----------
+$("mail-btn").addEventListener("click", () => { $("mail-setup").hidden = false; });
+$("mail-close").addEventListener("click", () => { $("mail-setup").hidden = true; });
+$("mail-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(await (await fetch("/api/calendar/script")).text());
+    $("mail-copied").textContent = "Copied.";
+  } catch (e) { $("mail-copied").textContent = "Couldn't copy: " + e.message; }
+});
+$("mail-check").addEventListener("click", async () => {
+  $("mail-msg").textContent = "Checking…";
+  try {
+    const r = await (await fetch("/api/google/check", { method: "POST" })).json();
+    if (r.ok) {
+      $("mail-msg").textContent = "Email is on.";
+      say("Your email is connected, sir.");
+      setTimeout(() => { $("mail-setup").hidden = true; refreshPanels(); }, 1500);
+    } else $("mail-msg").textContent = "Not yet: make sure you picked New version in step 4 and clicked Deploy.";
+  } catch (e) { $("mail-msg").textContent = "Couldn't check: " + e.message; }
 });
 
 // ---------- Notifications (reminders reach the phone when Jarvis is closed) ----------
