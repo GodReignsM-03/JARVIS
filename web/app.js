@@ -408,11 +408,16 @@ function afterTurn() {
   if (mode === "wake") {
     const open = Date.now() < awakeUntil;
     setPhase(open ? "listening" : "idle", open ? "In conversation" : "say “Jarvis”");
-  } else setPhase("idle", "tap the orb");
+  } else {
+    const open = recogWanted && Date.now() < awakeUntil;
+    setPhase(open ? "listening" : "idle", open ? "In conversation" : "tap the orb");
+  }
 }
-// When a conversation goes quiet for 30 s, close it visibly.
+// When a conversation goes quiet for 30 s, close it visibly (and in tap mode, turn the mic off).
 setInterval(() => {
-  if (mode === "wake" && phase === "listening" && Date.now() > awakeUntil) setPhase("idle", "say “Jarvis”");
+  if (Date.now() <= awakeUntil || (phase !== "listening" && phase !== "idle")) return;
+  if (mode === "wake" && phase === "listening") setPhase("idle", "say “Jarvis”");
+  if (mode === "tap" && recogWanted) { stopListening(); setPhase("idle", "tap the orb"); }
 }, 1000);
 
 // ---------- Whisper hearing (when set up): our own always-on mic + speech detection + Whisper ----------
@@ -541,7 +546,6 @@ function setupRecognition() {
       resultsBase = resultsLen;
       const t = command.trim();
       if (!t) { awakeUntil = Date.now() + FOLLOW_UP_MS; return; }  // just "Jarvis": wait for the request
-      if (mode === "tap") stopListening();
       endAfterReply = END_CONVO.test(t);
       rec("sent", { text: t, waited_s: ((performance.now() - lastHeardAt) / 1000).toFixed(2) });
       $("caption-you").classList.add("sent");  // your words turn white: he's got them
@@ -563,7 +567,7 @@ function startRecog() {
 // Watchdog: browsers quietly stop listening now and then; restart if we should be listening.
 setInterval(() => { if (recogWanted && !recogOn) startRecog(); }, 4000);
 
-function inConversation() { return !endAfterReply && mode === "wake" && Date.now() < awakeUntil; }
+function inConversation() { return !endAfterReply && (mode === "wake" || recogWanted) && Date.now() < awakeUntil; }
 // Is the mic just hearing Jarvis's own voice from the speakers? Compare with what he's saying right now.
 function isEcho(text) {
   const norm = (t) => t.toLowerCase().replace(/(\d+)[:.](\d+)/g, "$1 $2").replace(/[^a-z0-9' ]/g, " ").split(/\s+/).filter(Boolean);
@@ -603,7 +607,7 @@ function showHearing(text, hint) {
   clearTimeout(hearingTimer);
   hearingTimer = setTimeout(() => el.classList.remove("on"), hint ? 4000 : 2500);
 }
-function startListening() { recogWanted = true; startRecog(); heard = ""; setPhase("listening"); }
+function startListening() { recogWanted = true; startRecog(); heard = ""; awakeUntil = Date.now() + FOLLOW_UP_MS; setPhase("listening", "In conversation"); }
 function stopListening() { recogWanted = mode === "wake"; if (!recogWanted && recog) recog.stop(); }
 
 // ---------- Controls ----------
@@ -618,7 +622,8 @@ function setMode(m) {
   try { localStorage.setItem("jarvis.mode", m); } catch (_) {}
   const b = $("wake-toggle");
   b.setAttribute("aria-pressed", m === "wake");
-  b.textContent = m === "wake" ? "Mic on · say “Jarvis”" : "Mic off · tap the orb";
+  b.textContent = m === "wake" ? "🎙 Hands-free: ON" : "🎙 Hands-free: OFF · tap the orb";
+  b.title = m === "wake" ? "Jarvis listens for “Jarvis”. Click to switch to tap-to-talk." : "Click to go back to hands-free (“Jarvis”).";
   $("d-mode").textContent = m === "wake" ? "Hey Jarvis (while open)" : "Tap to talk";
   if (m === "wake") { recogWanted = true; startRecog(); setPhase("idle", "say “Jarvis”"); }
   else { recogWanted = false; if (recog) recog.stop(); setPhase("idle", "tap the orb"); }
