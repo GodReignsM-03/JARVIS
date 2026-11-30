@@ -310,6 +310,7 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
             totals["output"] += u.output_tokens
             totals["cache_read"] += getattr(u, "cache_read_input_tokens", 0) or 0
             totals["cache_write"] += getattr(u, "cache_creation_input_tokens", 0) or 0
+            totals["steps"] = totals.get("steps", 0) + 1
 
             if final.stop_reason == "refusal":
                 yield {"type": "error", "message": "I'm afraid I can't help with that one, sir."}
@@ -345,7 +346,9 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
             yield {"type": "error", "message": "That took more steps than I allow myself, sir. Some of it may be done; ask me what I did."}
 
         _save(history[start_len:])  # keep the finished turn, so the conversation survives restarts
+        before = spend.month_to_date()
         month_usd = spend.record(totals, use_fast)
+        totals["cost_usd"] = round(month_usd - before, 4)
         yield {"type": "done", "fast": use_fast, "month_usd": round(month_usd, 2),
                "first_sentence_s": round(first_at or 0, 2), "total_s": round(time.monotonic() - started, 2),
                "usage": totals}
