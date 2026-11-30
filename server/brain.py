@@ -20,7 +20,8 @@ VOICE_RULES = """
   "noon", "midnight", "a quarter to five". Never British forms like "half seven", never 24-hour time, never "19:30".
   Dates the same way: "Friday the fourteenth", "tomorrow at noon".
 - Other numbers as a person says them: "twenty dollars", "three liters".
-- Lead with the answer. One or two short sentences unless asked for more.
+- Lead with the answer. Length follows the persona: one line for quick commands, a natural two to four sentences
+  for questions and conversation.
 - Keep speech flowing: commas and full stops only. Never use ellipses (...) or dashes for dramatic pauses;
   the voice turns them into long silences.
 
@@ -58,9 +59,48 @@ BETAS = ["thinking-binding-controls-2026-08-01"]
 THINKING = {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}}
 MAX_TOOL_ROUNDS = 6
 
-# Conversation history per session (in memory). Append-only; trimmed from the front only when long.
-_history: dict[str, list[dict]] = defaultdict(list)
+# One continuous conversation with the owner, shared by every device and saved on the server, so it survives
+# reopening the app, switching phone/computer and server updates. Append-only; trimmed from the front when long.
+_history: dict[str, list[dict]] = {}
 MAX_MESSAGES = 40
+OWNER = "owner"
+
+
+def _load() -> list[dict]:
+    from . import db
+    db.init_conversation()
+    with db.conn() as c:
+        since = c.execute("SELECT COALESCE(MAX(id), 0) m FROM conversation WHERE role='marker'").fetchone()["m"]
+        rows = c.execute("SELECT role, content_json, plain FROM conversation WHERE id>? AND role!='marker' "
+                         "ORDER BY id DESC LIMIT ?", (since, MAX_MESSAGES * 2)).fetchall()
+    msgs = [{"role": r["role"], "content": json.loads(r["content_json"]), **({"plain": True} if r["plain"] else {})}
+            for r in reversed(rows)]
+    # Start at a plain user message so the history never begins mid tool-call.
+    first = next((i for i, m in enumerate(msgs) if m["role"] == "user" and m.get("plain")), len(msgs))
+    msgs = msgs[first:]
+    _trim(msgs)
+    return msgs
+
+
+def _save(new: list[dict]) -> None:
+    from . import db
+    with db.conn() as c:
+        for m in new:
+            c.execute("INSERT INTO conversation (role, content_json, plain, created_utc) VALUES (?,?,?,?)",
+                      (m["role"], json.dumps(m["content"]), 1 if m.get("plain") else 0, db.now_utc()))
+
+
+def recent_exchanges(n: int = 3) -> list[dict]:
+    """The last few things said (text only), for showing on screen when the app opens."""
+    out = []
+    for m in _history.get(OWNER) or _load():
+        if m["role"] == "user" and m.get("plain"):
+            out.append({"you": m["content"][-1]["text"]})
+        elif m["role"] == "assistant":
+            txt = " ".join(b.get("text", "") for b in m["content"] if b.get("type") == "text").strip()
+            if txt and out:
+                out[-1]["jarvis"] = (out[-1].get("jarvis", "") + " " + txt).strip()
+    return out[-n:]
 
 _client: anthropic.AsyncAnthropic | None = None
 _fast_ok = True    # flips off if the account doesn't have fast mode
@@ -141,6 +181,9 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
         yield {"type": "error", "message": "My brain isn't connected yet, sir. No API key is configured on this server."}
         return
 
+    session = OWNER  # one shared conversation, whichever device you talk from
+    if session not in _history:
+        _history[session] = _load()
     history = _history[session]
     _trim(history)
     start_len = len(history)  # on failure, roll the half-finished turn back so the history stays valid
@@ -225,6 +268,7 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
         else:
             yield {"type": "error", "message": "That took more steps than I allow myself, sir. Some of it may be done; ask me what I did."}
 
+        _save(history[start_len:])  # keep the finished turn, so the conversation survives restarts
         month_usd = spend.record(totals, use_fast)
         yield {"type": "done", "fast": use_fast, "month_usd": round(month_usd, 2),
                "first_sentence_s": round(first_at or 0, 2), "total_s": round(time.monotonic() - started, 2),
@@ -264,4 +308,8 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
 
 
 def reset(session: str) -> None:
-    _history.pop(session, None)
+    """Start a fresh conversation (memories, reminders and everything else are untouched)."""
+    from . import db
+    _history[OWNER] = []
+    with db.conn() as c:
+        c.execute("INSERT INTO conversation (role, content_json, plain, created_utc) VALUES ('marker', '[]', 0, ?)", (db.now_utc(),))

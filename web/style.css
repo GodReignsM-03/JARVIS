@@ -140,3 +140,7 @@ footer { grid-area: foot; display: flex; gap: 10px; align-items: center; border-
 .mark { color: var(--gold); letter-spacing: 0.2em; font: 600 11px var(--mono); margin-left: 6px; }
 .boot-mark { margin-top: 8px; color: var(--gold); font: 600 12px var(--mono); letter-spacing: 0.4em; }
 .bar i.protein { background: linear-gradient(90deg, #b58a2e, var(--gold)); }
+
+/* Your words: grey while he's listening, white once he's got them */
+.caption.you { transition: color 0.3s; }
+.caption.you.sent { color: var(--text); }

@@ -55,6 +55,12 @@ def init() -> None:
     migrations.run()
 
 
+def init_conversation() -> None:
+    with conn() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS conversation (id INTEGER PRIMARY KEY, role TEXT NOT NULL, "
+                  "content_json TEXT NOT NULL, plain INTEGER NOT NULL DEFAULT 0, created_utc TEXT NOT NULL)")
+
+
 def log(action: str, detail: str = "") -> None:
     with conn() as c:
         c.execute("INSERT INTO activity (ts_utc, action, detail) VALUES (?,?,?)", (now_utc(), action, detail))

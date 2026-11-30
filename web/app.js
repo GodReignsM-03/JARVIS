@@ -4,7 +4,10 @@
 // Too low cuts you off mid-thought; too high feels sluggish. Tune after a day of real use.
 const FINISH_MS = 700;   // pause after unconfirmed words
 const FINAL_MS = 350;    // shorter pause once the browser has confirmed the phrase is finished
-const FOLLOW_UP_MS = 15000;  // after Jarvis answers, you can reply without saying "Jarvis" again
+// Conversation mode: after "Jarvis", just keep talking. 30 s of quiet (or "that's all") ends the conversation.
+const FOLLOW_UP_MS = 30000;
+const END_CONVO = /\b(that'?s all|that is all|thanks?,? jarvis|thank you,? jarvis|good ?bye|bye,? jarvis|never ?mind|we'?re done|i'?m good)\b/i;
+let endAfterReply = false;
 // Browsers often mishear "Jarvis"; accept the common near-misses.
 const WAKE = /\b(?:hey|hi|ok|okay|yo)?\s*,?\s*(?:jarvis|jarvas|jervis|javis|jarvi|garvis|travis|jarvie)\b[\s,.!?]*/i;
 const STOP = /\b(stop|wait|hold on|enough|quiet|shut up)\b/i;
@@ -38,7 +41,7 @@ function setPhase(p, label) {
   const r = document.querySelector(".reactor");
   if (r) {
     r.classList.toggle("active", p === "speaking" || p === "thinking" || p === "listening");
-    $("reactor-label").textContent = { idle: "Standing by", listening: "Listening · just talk", thinking: "Thinking",
+    $("reactor-label").textContent = { idle: "Standing by", listening: "In conversation · just talk", thinking: "Thinking",
       speaking: "Speaking", error: "Attention" }[p] || p;
   }
 }
@@ -95,6 +98,7 @@ function playBuffer(buffer, myGen, caption) {
 // Queue a sentence: fetch its audio right away (in parallel), play in order.
 // caption=true: the words appear on screen in time with the voice.
 function say(text, myGen = gen, caption = false) {
+  window.__speaking = ((window.__speaking || "") + " " + text).slice(-600);
   if (MUTE) { if (caption) captionJarvis(text, true); return playQueue; }
   const audio = fetchSpeech(text, myGen).catch(() => { $("d-voice").textContent = "offline"; return null; });
   playQueue = playQueue.then(() => audio).then((b) => playBuffer(b, myGen, caption ? text : null));
@@ -309,6 +313,7 @@ function meter() {
 // ---------- Talking to the brain ----------
 async function ask(text, heardAt) {
   interrupt();
+  window.__speaking = "";
   const myGen = gen;
   timing = { gen: myGen, heardAt: heardAt || performance.now(), sentAt: performance.now() };
   captionYou(text);
@@ -372,9 +377,16 @@ async function ask(text, heardAt) {
 
 function afterTurn() {
   if (phase === "error") return;
-  if (mode === "wake") setPhase(Date.now() < awakeUntil ? "listening" : "idle", Date.now() < awakeUntil ? "listening" : "say “Jarvis”");
-  else setPhase("idle", "tap the orb");
+  if (endAfterReply) { awakeUntil = 0; endAfterReply = false; }
+  if (mode === "wake") {
+    const open = Date.now() < awakeUntil;
+    setPhase(open ? "listening" : "idle", open ? "In conversation" : "say “Jarvis”");
+  } else setPhase("idle", "tap the orb");
 }
+// When a conversation goes quiet for 30 s, close it visibly.
+setInterval(() => {
+  if (mode === "wake" && phase === "listening" && Date.now() > awakeUntil) setPhase("idle", "say “Jarvis”");
+}, 1000);
 
 // ---------- Listening ----------
 function setupRecognition() {
@@ -405,10 +417,15 @@ function setupRecognition() {
       // His own voice can leak into the mic, so while he's busy only "Jarvis …" or a stop word count.
       if (wake) { interrupt(); command = text.slice(wake.index + wake[0].length); awakeUntil = Date.now() + FOLLOW_UP_MS; }
       else if (STOP.test(text)) { interrupt(); afterTurn(); resultsBase = e.results.length; return; }
-      else return;
+      else if (inConversation() && !anyInterim && !isEcho(text)) {
+        interrupt();                         // you talked over him mid-conversation: he stops and listens
+      } else {
+        if (!anyInterim) { resultsBase = e.results.length; showHearing(text, isEcho(text) ? "" : "I'm still talking. Say “Jarvis” to cut in"); }
+        return;
+      }
     } else if (mode === "wake" && Date.now() > awakeUntil) {
       if (!wake) {                             // not for Jarvis: forget it once the browser has finalized it
-        if (!anyInterim) resultsBase = e.results.length;
+        if (!anyInterim) { resultsBase = e.results.length; showHearing(text, "say “Jarvis” first"); }
         return;
       }
       command = text.slice(wake.index + wake[0].length);
@@ -416,8 +433,11 @@ function setupRecognition() {
     } else if (wake) {
       command = text.slice(wake.index + wake[0].length);  // drop anything said before "Jarvis"
     }
-    setPhase("listening");
+    if (END_CONVO.test(text) && !command.trim()) command = text;  // "thanks, Jarvis" still gets a reply, then ends
+    awakeUntil = Math.max(awakeUntil, Date.now() + FOLLOW_UP_MS);  // you're talking: keep the conversation open
+    setPhase("listening", "In conversation");
     captionYou(command);
+    $("caption-you").classList.remove("sent");
     // The pause that truly ends your thought sends the whole combined sentence.
     clearTimeout(finishTimer);
     const resultsLen = e.results.length;
@@ -426,11 +446,15 @@ function setupRecognition() {
       const t = command.trim();
       if (!t) { awakeUntil = Date.now() + FOLLOW_UP_MS; return; }  // just "Jarvis": wait for the request
       if (mode === "tap") stopListening();
+      endAfterReply = END_CONVO.test(t);
+      $("caption-you").classList.add("sent");  // your words turn white: he's got them
       ask(t, lastHeardAt);
     }, anyInterim ? FINISH_MS : FINAL_MS);
   };
   recog.onend = () => { recogOn = false; resultsBase = 0; if (recogWanted) setTimeout(startRecog, 150); };
   recog.onerror = (e) => {
+    if (e.error === "network") showHearing("", "the hearing service is unreachable; check your internet");
+    if (e.error === "audio-capture") showHearing("", "no microphone found");
     if (e.error === "not-allowed") { recogWanted = false; setPhase("error", "mic blocked"); captionJarvis("I need microphone permission, sir."); }
   };
 }
@@ -441,14 +465,23 @@ function startRecog() {
 // Watchdog: browsers quietly stop listening now and then; restart if we should be listening.
 setInterval(() => { if (recogWanted && !recogOn) startRecog(); }, 4000);
 
+function inConversation() { return !endAfterReply && mode === "wake" && Date.now() < awakeUntil; }
+// Is the mic just hearing Jarvis's own voice from the speakers? Compare with what he's saying right now.
+function isEcho(text) {
+  const words = (t) => t.toLowerCase().replace(/[^a-z0-9' ]/g, " ").split(/\s+/).filter((w) => w.length > 2);
+  const heard = words(text), his = new Set(words($("caption-jarvis").textContent + " " + (window.__speaking || "")));
+  if (heard.length < 3) return true;  // too short to tell: don't cut him off for a cough or "uh"
+  return heard.filter((w) => his.has(w)).length / heard.length > 0.4;
+}
+
 // Shows what the mic is hearing (faint), so you always know whether he heard you.
 let hearingTimer = null;
-function showHearing(text) {
+function showHearing(text, hint) {
   const el = $("hearing");
-  el.textContent = "🎙 " + text.slice(-80);
+  el.textContent = "🎙 " + text.slice(-70) + (hint ? "  ·  " + hint : "");
   el.classList.add("on");
   clearTimeout(hearingTimer);
-  hearingTimer = setTimeout(() => el.classList.remove("on"), 2500);
+  hearingTimer = setTimeout(() => el.classList.remove("on"), hint ? 4000 : 2500);
 }
 function startListening() { recogWanted = true; startRecog(); heard = ""; setPhase("listening"); }
 function stopListening() { recogWanted = mode === "wake"; if (!recogWanted && recog) recog.stop(); }

@@ -172,6 +172,11 @@ async def chat(request: Request):
     return StreamingResponse(events(), media_type="text/event-stream")
 
 
+@app.get("/api/conversation/recent")
+async def conversation_recent():
+    return {"recent": await asyncio.to_thread(brain.recent_exchanges, 2)}
+
+
 @app.post("/api/reset")
 async def reset(request: Request):
     raw = await request.body()
