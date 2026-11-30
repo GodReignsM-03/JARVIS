@@ -577,6 +577,23 @@ function isEcho(text) {
   return shared === 1 && his.slice(-heard.length).join(" ") === heard.join(" ");
 }
 
+// ---------- Flight recorder: what the mic heard, what Jarvis did with it, and how long it took ----------
+const FLIGHT = [];
+const t0 = performance.now();
+function rec(type, detail) {
+  FLIGHT.push({ t: ((performance.now() - t0) / 1000).toFixed(1), type, ...detail });
+  if (FLIGHT.length > 150) FLIGHT.shift();
+}
+function flightReport() {
+  const lines = [`JARVIS FLIGHT REPORT · ${document.getElementById("d-version").textContent} · ${new Date().toLocaleString()}`,
+    `Device: ${navigator.userAgent}`, `Mode: ${mode} · hearing: ${recog ? hearingMode : "none"} · standalone app: ${isStandalone}`, ""];
+  for (const f of FLIGHT) {
+    const rest = Object.entries(f).filter(([k]) => k !== "t" && k !== "type").map(([k, v]) => `${k}=${typeof v === "string" ? JSON.stringify(v) : v}`).join(" ");
+    lines.push(`[${f.t}s] ${f.type} ${rest}`);
+  }
+  return lines.join("\n");
+}
+
 // Shows what the mic is hearing (faint), so you always know whether he heard you.
 let hearingTimer = null;
 function showHearing(text, hint) {
