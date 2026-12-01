@@ -251,6 +251,7 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
     history.append({"role": "user", "plain": True,
                     "content": [{"type": "text", "text": tools.context_block()}, {"type": "text", "text": text}]})
 
+    standing = tools.standing_context()  # same for every step of this turn, so the cached copy holds
     read_this_turn = False  # set once an email-reading tool runs; blocks changes for the rest of this turn
     use_fast = config.FAST and _fast_ok and spend.fast_allowed()
     # Planning (weekly check-in) gets a bit more thinking; everyday chat stays fast.
@@ -265,7 +266,8 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
             kwargs = dict(
                 model=config.MODEL,
                 max_tokens=4000,  # covers thinking + the short spoken answer
-                system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
+                system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}},
+                        {"type": "text", "text": standing, "cache_control": {"type": "ephemeral"}}],
                 tools=tools.TOOLS if not _safe_mode else [{k: v for k, v in t.items() if k != "strict"} for t in tools.TOOLS],
                 output_config={"effort": effort},  # Opus 5.5 always thinks; "low" = least thinking
                 messages=_api_messages(history),
