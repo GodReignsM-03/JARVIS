@@ -126,7 +126,11 @@ def week_events(refresh: bool = False) -> list[dict]:
     now = datetime.now(tools.tz())
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     r = calendar_events(start.strftime("%Y-%m-%dT%H:%M"), (start + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M"))
-    events = r.get("events", []) if r.get("ok") else []
+    if not r.get("ok"):
+        return _week["events"]  # a hiccup at Google keeps the last good copy instead of blanking the week
+    # A fixed order: Google can return same-time events in either order, and any change in this text makes Jarvis
+    # re-save his whole conversation (about 4 cents).
+    events = sorted(r.get("events", []), key=lambda e: (e["start_local"], e["title"], e["id"]))
     _week.update(at=time.time(), events=events)
     return events
 
