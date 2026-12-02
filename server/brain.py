@@ -191,7 +191,11 @@ async def warm_up() -> None:
 def _trim(history: list[dict]) -> None:
     """Drop the oldest whole exchanges when the chat gets long. Always cut at a plain user message
     (never between a tool call and its result)."""
-    while len(history) > MAX_MESSAGES:
+    # When it's too long, cut down well below the limit in one go: every cut changes the start of the conversation
+    # and forces one full re-save, so cutting a little every turn would re-save everything every turn.
+    if len(history) <= MAX_MESSAGES:
+        return
+    while len(history) > MAX_MESSAGES * 0.6:
         cut = next((i for i in range(2, len(history))
                     if history[i]["role"] == "user" and history[i].get("plain")), None)
         if cut is None:
@@ -199,29 +203,15 @@ def _trim(history: list[dict]) -> None:
         del history[:cut]
 
 
-def _short(c, limit: int = 500):
-    if isinstance(c, str) and len(c) > limit:
-        return c[:limit] + " …(older result shortened)"
-    return c
+def _short(c: str, limit: int = 6000) -> str:
+    """Big lookup results (long email lists) are cut once, when stored, so they never change afterwards."""
+    return c if len(c) <= limit else c[:limit] + " …(cut short)"
 
 
 def _api_messages(history: list[dict]) -> list[dict]:
-    """The conversation as sent to Claude. The newest message gets a cache mark, so next time everything before
-    it is read from cache (about 1/20 the price) instead of being paid for in full again on every step."""
-    # Older turns are sent slimmer: the status block (time, calendar, reminders...) only matters on the newest
-    # message, and old lookup results (email lists, calendars) are cut short. Both only ever change a turn once it
-    # is past, so the cached copy stays valid.
-    last_plain = max((i for i, m in enumerate(history) if m.get("plain")), default=-1)
-    msgs = []
-    for i, m in enumerate(history):
-        content = m["content"]
-        if i < last_plain and isinstance(content, list):
-            if m.get("plain") and len(content) > 1:
-                content = content[1:]
-            elif m["role"] == "user":
-                content = [{**b, "content": _short(b.get("content"))} if b.get("type") == "tool_result" else b
-                           for b in content]
-        msgs.append({"role": m["role"], "content": content})
+    """The conversation as sent to Claude, unchanged from how it was sent before (so the saved copy can be reused),
+    with a cache mark on the newest message: next time everything up to here is read at about 1/20 the price."""
+    msgs = [{"role": m["role"], "content": m["content"]} for m in history]
     if msgs and isinstance(msgs[-1]["content"], list):
         content = [dict(b) for b in msgs[-1]["content"]]
         for b in reversed(content):
@@ -342,7 +332,7 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
             for call, result in zip(calls, outs):
                 yield {"type": "action", "tool": call.name, "ok": bool(result.get("ok")), "result": result}
                 results.append({"type": "tool_result", "tool_use_id": call.id,
-                                "content": json.dumps(result), "is_error": not result.get("ok", False)})
+                                "content": _short(json.dumps(result)), "is_error": not result.get("ok", False)})
             history.append({"role": "user", "content": results})
         else:
             yield {"type": "error", "message": "That took more steps than I allow myself, sir. Some of it may be done; ask me what I did."}
