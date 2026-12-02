@@ -441,7 +441,7 @@ async function ask(text, heardAt) {
           $("m-cache").textContent = ev.usage.cache_read + " read · " + (ev.usage.cache_write || 0) + " written";
           const u = ev.usage;
           rec("cost", { usd: (u.cost_usd ?? 0).toFixed(4), steps: u.steps || 1, fresh_in: u.input, cache_read: u.cache_read,
-                        cache_write: u.cache_write || 0, out: u.output });
+                        cache_write: u.cache_write || 0, out: u.output, standing: u.standing || "" });
           $("m-spend").textContent = "$" + ev.month_usd.toFixed(2) + (ev.fast ? " · fast" : "");
           refreshPanels();
         }

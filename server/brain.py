@@ -346,6 +346,8 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
         before = spend.month_to_date()
         month_usd = spend.record(totals, use_fast)
         totals["cost_usd"] = round(month_usd - before, 4)
+        import hashlib  # fingerprint of the saved standing facts: when it changes, that reply re-saves everything
+        totals["standing"] = hashlib.sha1(standing.encode()).hexdigest()[:6]
         yield {"type": "done", "fast": use_fast, "month_usd": round(month_usd, 2),
                "first_sentence_s": round(first_at or 0, 2), "total_s": round(time.monotonic() - started, 2),
                "usage": totals}
