@@ -265,9 +265,27 @@ def _window(days: int, contains: str):
         return c.execute(q + " ORDER BY t.posted DESC", args).fetchall()
 
 
+# Bank wording in front of the real merchant ("PURCHASE AUTHORIZED ON 11/28 WAL-MART #1234 ..."): removed so
+# purchases group by store instead of all landing under the bank's label.
+_PREFIXES = ("recurring payment authorized on", "purchase authorized on", "purchase return authorized on",
+             "debit card purchase", "pos purchase", "pos debit", "checkcard", "check card", "card purchase",
+             "purchase", "pos", "debit", "recurring payment", "visa", "dbt crd", "ach debit", "ach")
+_NOISE = {"card", "tx", "ca", "fl", "ny", "us", "usa", "www", "com", "inc", "llc", "on"}
+
+
 def _merchant(desc: str) -> str:
-    words = [w for w in desc.replace("*", " ").split() if not any(ch.isdigit() for ch in w)]
-    return " ".join(words[:3]).title() or "Unknown"
+    d = " ".join(desc.replace("*", " ").replace("#", " ").split()).lower()
+    changed = True
+    while changed:
+        changed = False
+        for p in _PREFIXES:
+            if d.startswith(p + " "):
+                d = d[len(p) + 1:]
+                changed = True
+    words = [w for w in d.split() if not any(ch.isdigit() for ch in w) and w not in _NOISE and len(w) > 1]
+    if words and words[0] in ("zelle", "venmo", "paypal", "cash"):
+        words = [w for w in words if w not in ("to", "from", "app")][:3]  # who the money went to matters
+    return " ".join(words[:3] if len(words) and words[0] in ("zelle", "venmo", "paypal", "cash") else words[:2]).title() or "Unknown"
 
 
 def money_spending(days: int, contains: str) -> dict:
