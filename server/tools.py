@@ -88,7 +88,7 @@ TOOLS = [
     {"name": "set_nudges", "strict": True,
      "description": "Turn Jarvis's own nudges on or off: morning summary (6:30 AM if not opened yet), water checks, "
                     "overdue-routine reminder (6 PM). Use when the owner says e.g. 'stop the water reminders'.",
-     "input_schema": _obj({"kind": {"type": "string", "enum": ["morning", "water", "routines", "fitness", "weekly"]},
+     "input_schema": _obj({"kind": {"type": "string", "enum": ["morning", "water", "routines", "fitness", "weekly", "money"]},
                            "on": {"type": "boolean"}}, ["kind", "on"])},
     {"name": "briefing", "strict": True,
      "description": "Everything for 'what does my day look like' / 'morning, Jarvis': today's and upcoming reminders, "
@@ -314,6 +314,11 @@ from . import fitness  # noqa: E402
 TOOLS += fitness.TOOLS
 HANDLERS.update(fitness.HANDLERS)
 
+# MK X: Money (read-only)
+from . import money  # noqa: E402
+TOOLS += money.TOOLS
+HANDLERS.update(money.HANDLERS)
+
 # MK IX: Gmail
 from . import gmail  # noqa: E402
 TOOLS += gmail.TOOLS
@@ -371,6 +376,9 @@ def context_parts() -> tuple[str, str]:
     w = water_status()
     lines.append(f"Water today: {w['today_ml']} of {w['goal_ml']} ml.")
     lines += fitness.context_lines()
+    ml = money.summary_line()
+    if ml:
+        lines.append(ml)
     mc = gmail.counts() if gcal.connected() else None
     if mc:
         lines.append(f"Email: {mc.get('inbox_unread_primary')} unread in Primary; promotions {mc.get('promotions')}, "

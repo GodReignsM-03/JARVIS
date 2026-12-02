@@ -48,6 +48,18 @@ async def run_forever() -> None:
         except Exception as e:
             print(f"[gmail] {type(e).__name__}: {e}", flush=True)
         try:
+            from . import money
+            if money.connected():
+                if time.time() - float(db.get_setting("money_last_fetch") or 0) > money.AUTO_EVERY_S:
+                    await asyncio.to_thread(money.refresh, True)
+                now = datetime.now(proactive.tools.tz())
+                if not proactive.quiet(now):
+                    for text in await asyncio.to_thread(money.alerts):
+                        r = push.send("Jarvis", text)
+                        db.log("money alert", f"{text} -> {r['sent']} device(s)")
+        except Exception as e:
+            print(f"[money] {type(e).__name__}: {e}", flush=True)
+        try:
             await asyncio.to_thread(proactive.run_due)
         except Exception as e:
             print(f"[proactive] {type(e).__name__}: {e}", flush=True)

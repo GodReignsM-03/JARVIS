@@ -51,6 +51,13 @@ def morning_text(now: datetime) -> str | None:
         parts.append(f"Overdue: {', '.join(overdue[:3])}.")
     if pr:
         parts.append(f"This week's focus: {pr[0]}.")
+    from . import money
+    md = money.dashboard()
+    if md:
+        parts.append(f"${md['spendable']:,.0f} spendable.")
+        if md["bills_soon"]:
+            b = md["bills_soon"][0]
+            parts.append(f"{b['name']} ${b['amount']:,.0f} due {b['due']}.")
     if len(parts) == 1:
         parts.append("Nothing pressing today.")
     return " ".join(parts)

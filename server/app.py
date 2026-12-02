@@ -77,13 +77,14 @@ async def dashboard():
         overdue = [r for r in tools.routines_status()["routines"] if r["overdue"]]
         hidden = {"backup", "time zone", "nudges"}
         act = [a for a in tools.recent_activity(72)["activity"] if a["action"] not in hidden][:8]
-        from . import fitness, gcal, gmail, weekly
+        from . import fitness, gcal, gmail, money, weekly
         return {"reminders": rem, "overdue": overdue, "water": tools.water_status(), "activity": act,
                 "month_usd": round(spend.month_to_date(), 2), "calendar_connected": gcal.connected(),
                 "calendar_today": gcal.today_events(), "fuel": fitness.nutrition_today(),
                 "training": fitness.program_status(),
                 "priorities": weekly.current_priorities(),
-                "gmail_ready": gmail.ready(), "gscript_current": gmail.script_current(), "mail": gmail.counts()}
+                "gmail_ready": gmail.ready(), "gscript_current": gmail.script_current(), "mail": gmail.counts(),
+                "money": money.dashboard(), "money_connected": money.connected()}
     return await asyncio.to_thread(build)
 
 
@@ -91,6 +92,13 @@ async def dashboard():
 async def calendar_script():
     from . import gcal
     return Response(gcal.script_text(), media_type="text/plain")
+
+
+@app.post("/api/money/connect")
+async def money_connect(body: dict):
+    """Paste the SimpleFIN setup token here (not into chat); it becomes a read-only access link kept in .env."""
+    from . import money
+    return await asyncio.to_thread(money.connect, str(body.get("token", "")))
 
 
 @app.post("/api/google/check")

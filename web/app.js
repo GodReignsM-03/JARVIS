@@ -156,6 +156,9 @@ const RECEIPT = {
   calendar_add: (r) => `Added to calendar: ${r.title}, ${r.when}`,
   calendar_move: (r) => `Moved: ${r.title}, ${r.when}`,
   calendar_delete: (r) => `Deleted from calendar: ${r.title}`,
+  bill_set: (r) => "Bill saved: " + r.name + ", $" + r.amount + " on day " + r.day,
+  bill_remove: (r) => "Bill removed: " + r.removed,
+  set_low_balance: (r) => "Low-balance alert: under $" + r.alert_below,
   gmail_cleanup: (r) => `Email: ${r.op === "trash" ? "trashed" : r.op === "archive" ? "archived" : "marked read"} ${r.count}`,
   gmail_draft_reply: (r) => `Draft saved: reply to ${r.to}`,
   gmail_send_draft: (r) => `Email sent to ${r.to}`,
@@ -189,6 +192,10 @@ async function refreshPanels() {
       fill("p-calendar", d.calendar_today, (e) => `<b>${esc(e.when.includes("all day") ? "All day" : e.when.split(", ").pop().split(" to ")[0])}</b><span>${esc(e.title)}</span>`, "Nothing today.");
     }
     $("cal-btn").hidden = !!d.calendar_connected;
+    $("money-btn").hidden = !!d.money_connected;
+    $("p-money").textContent = !d.money_connected ? "Not connected" : !d.money ? "—"
+      : "$" + Math.round(d.money.spendable).toLocaleString() + " spendable" + (d.money.bills_soon.length
+        ? " · " + d.money.bills_soon[0].name + " due " + d.money.bills_soon[0].due.split(" ")[0] : "");
     $("mail-btn").hidden = !d.calendar_connected || (!!d.gmail_ready && !!d.gscript_current);
     $("p-mail").textContent = !d.gmail_ready ? "Not on yet"
       : d.mail ? `${d.mail.inbox_unread_primary} unread · ${d.mail.promotions + d.mail.social + d.mail.updates} clutter` : "—";
@@ -259,6 +266,25 @@ $("cal-connect").addEventListener("click", async () => {
       setTimeout(() => { $("cal-setup").hidden = true; refreshPanels(); }, 1500);
     } else $("cal-msg").textContent = "Not connected: " + (r.error || "unknown problem");
   } catch (e) { $("cal-msg").textContent = "Not connected: " + e.message; }
+});
+
+// ---------- Bank (SimpleFIN, read-only) ----------
+$("money-btn").addEventListener("click", () => { $("money-setup").hidden = false; });
+$("money-close").addEventListener("click", () => { $("money-setup").hidden = true; });
+$("money-connect").addEventListener("click", async () => {
+  $("money-msg").textContent = "Connecting and downloading (up to a minute)…";
+  try {
+    const r = await (await fetch("/api/money/connect", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: $("money-token").value }) })).json();
+    $("money-token").value = "";
+    if (r.ok) {
+      $("money-msg").textContent = r.warning || ("Connected: " + (r.accounts || []).join(", "));
+      if (!r.warning) {
+        say("Your bank is connected, sir. I can see it, but I can't move a cent.");
+        setTimeout(() => { $("money-setup").hidden = true; refreshPanels(); }, 2500);
+      }
+    } else $("money-msg").textContent = "Not connected: " + r.error;
+  } catch (e) { $("money-msg").textContent = "Not connected: " + e.message; }
 });
 
 // ---------- Email (same Google script, updated) ----------
