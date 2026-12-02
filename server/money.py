@@ -162,8 +162,24 @@ def accounts() -> list[dict]:
     return [dict(r) for r in rows]
 
 
+INVEST_WORDS = ("fidelity", "vanguard", "schwab", "robinhood", "etrade", "e*trade", "webull", "acorns", "stash",
+                "betterment", "wealthfront", "brokerage", "401k", "401(k)", "403b", "ira", "roth", "retirement",
+                "investment", "individual", "hsa", "529", "crypto", "coinbase")
+
+
+def is_investment(a: dict) -> bool:
+    """Investments and retirement are shown but never counted as spending money (he can override by voice)."""
+    override = db.get_setting(f"money_spendable_{a['id']}")
+    if override:
+        return override == "no"
+    text = f" {a.get('org') or ''} {a.get('name') or ''} ".lower()
+    return any(w in text for w in INVEST_WORDS)
+
+
 def _spendable(a: dict) -> float:
-    """Money he can actually use: the available balance when the bank gives one; credit cards (negative) don't count."""
+    """Money he can actually use: checking/savings available balance. Credit cards (negative) and investments don't count."""
+    if is_investment(a):
+        return 0.0
     v = a["available"] if a["available"] is not None else a["balance"]
     return max(0.0, v or 0.0)
 
@@ -228,8 +244,10 @@ def money_overview() -> dict:
     p = payday()
     due = bills_due(p.get("next_date") if p.get("known") else None)
     return {"ok": True, "accounts": [{"bank": a["org"], "name": a["name"], "balance": a["balance"],
-                                      "available": a["available"], "as_of": _age(a)} for a in acc],
-            "spendable_total": round(sum(_spendable(a) for a in acc), 2), "payday": p,
+                                      "available": a["available"], "as_of": _age(a),
+                                      "counts_as_spendable": not is_investment(a)} for a in acc],
+            "spendable_total": round(sum(_spendable(a) for a in acc), 2),
+            "investments_total": round(sum(a["balance"] or 0 for a in acc if is_investment(a)), 2), "payday": p,
             "bills_before_payday": due, "bank_messages": db.get_setting("money_last_error") or None,
             "low_balance_alert_below": float(db.get_setting("money_low", "100")),
             "note": "Bank data updates about once a day; today's purchases may not show yet."}
@@ -310,6 +328,17 @@ def bill_remove(name: str) -> dict:
     return {"ok": True, "removed": name.strip()}
 
 
+def money_account_spendable(account: str, spendable: bool) -> dict:
+    """Fix how an account counts: e.g. a Fidelity cash account he does spend from, or savings he never touches."""
+    words = account.lower().split()
+    matches = [a for a in accounts() if all(w in f"{a['org']} {a['name']}".lower() for w in words)]
+    if len(matches) != 1:
+        return {"ok": False, "error": "Which account? I have: " + "; ".join(f"{a['org']} {a['name']}" for a in accounts())}
+    a = matches[0]
+    db.set_setting(f"money_spendable_{a['id']}", "yes" if spendable else "no")
+    return {"ok": True, "account": f"{a['org']} {a['name']}", "counts_as_spendable": spendable}
+
+
 def set_low_balance(amount: float) -> dict:
     db.set_setting("money_low", f"{max(0.0, amount):.2f}")
     return {"ok": True, "alert_below": round(max(0.0, amount), 2)}
@@ -338,6 +367,10 @@ TOOLS = [
                           ["name", "amount", "day_of_month"])},
     {"name": "bill_remove", "strict": True, "description": "Stop tracking a bill.",
      "input_schema": _obj({"name": {"type": "string"}}, ["name"])},
+    {"name": "money_account_spendable", "strict": True,
+     "description": "Change whether an account counts as spendable money (investments and retirement don't by default; "
+                    "savings he won't touch can be excluded). account = words from the bank or account name.",
+     "input_schema": _obj({"account": {"type": "string"}, "spendable": {"type": "boolean"}}, ["account", "spendable"])},
     {"name": "set_low_balance", "strict": True,
      "description": "Change the low-balance alert (phone alert when spendable money drops below this; default $100).",
      "input_schema": _obj({"amount": {"type": "number"}}, ["amount"])},
@@ -354,7 +387,13 @@ def summary_line() -> str | None:
         return None
     total = sum(_spendable(a) for a in acc)
     due = bills_due(within_days=7)
-    line = f"Money: ${total:,.2f} spendable across {len(acc)} account(s) (bank data {_age(max(acc, key=lambda a: a['balance_date'] or 0))})."
+    inv = sum(a["balance"] or 0 for a in acc if is_investment(a))
+    newest = _age(max(acc, key=lambda a: a["balance_date"] or 0))
+    n = sum(1 for a in acc if not is_investment(a))
+    line = f"Money: ${total:,.2f} spendable across {n} account(s)"
+    if inv:
+        line += f"; investments ${inv:,.0f} (not spending money)"
+    line += f" (bank data {newest})."
     if due:
         line += " Bills due within 7 days: " + ", ".join(f"{b['name']} ${b['amount']:,.0f} {b['due']}" for b in due) + "."
     return line
