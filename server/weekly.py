@@ -61,7 +61,8 @@ def _week_ahead() -> dict:
 def weekly_review() -> dict:
     db.set_setting("last_weekly_review", datetime.now(_tools().tz()).strftime("%Y-%m-%d"))
     db.log("weekly check-in", "started")
-    return {"ok": True, "last_week": _last_week(), "week_ahead": _week_ahead()}
+    from . import rituals
+    return {"ok": True, "last_week": _last_week(), "routines_last_week": rituals.week_report(), "week_ahead": _week_ahead()}
 
 
 def set_week_priorities(priorities: list) -> dict:

@@ -49,7 +49,8 @@ TOOLS = [
      "description": "Cancel (delete) a pending reminder. Ask the owner first unless they just asked to undo it.",
      "input_schema": _obj({"id": {"type": "integer"}}, ["id"])},
     {"name": "log_routine", "strict": True,
-     "description": "Record that the owner just did a routine (e.g. 'laundry', 'shave', 'clean room', 'gave Max heartworm pill'). "
+     "description": "Record a CHORE that repeats every few days or weeks (e.g. 'laundry', 'haircut', 'nails', 'clean room', "
+                    "'gave Lady May her pill'). Daily routine items (morning/evening checklists) use routine_check instead. "
                     "Creates the routine if new. Use short lowercase names and reuse existing names.",
      "input_schema": _obj({"name": {"type": "string"}}, ["name"])},
     {"name": "set_routine_interval", "strict": True,
@@ -314,6 +315,11 @@ from . import fitness  # noqa: E402
 TOOLS += fitness.TOOLS
 HANDLERS.update(fitness.HANDLERS)
 
+# MK XI: Daily routines (morning, evening, grooming...) and today's one thing
+from . import rituals  # noqa: E402
+TOOLS += rituals.TOOLS
+HANDLERS.update(rituals.HANDLERS)
+
 # MK X: Money (read-only)
 from . import money  # noqa: E402
 TOOLS += money.TOOLS
@@ -365,6 +371,7 @@ def context_parts() -> tuple[str, str]:
         stable.append("Calendar: not connected.")
     pr = weekly.current_priorities()
     stable.append("This week's priorities: " + ("; ".join(pr) if pr else "not set yet (set them in the weekly check-in)"))
+    stable += rituals.standing_lines()
     if mem:
         stable.append("Things you remember about the owner (id: fact): " + "; ".join(f"{m['id']}: {m['fact']}" for m in mem))
 
@@ -376,6 +383,9 @@ def context_parts() -> tuple[str, str]:
     w = water_status()
     lines.append(f"Water today: {w['today_ml']} of {w['goal_ml']} ml.")
     lines += fitness.context_lines()
+    rl = rituals.context_line()
+    if rl:
+        lines.append(rl)
     ml = money.summary_line()
     if ml:
         lines.append(ml)

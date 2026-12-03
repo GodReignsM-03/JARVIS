@@ -60,6 +60,14 @@ async def run_forever() -> None:
         except Exception as e:
             print(f"[money] {type(e).__name__}: {e}", flush=True)
         try:
+            from . import rituals
+            if not proactive.quiet(datetime.now(proactive.tools.tz())):
+                for text in await asyncio.to_thread(rituals.nudges):
+                    r = push.send("Jarvis", text)
+                    db.log("routine nudge", f"{text} -> {r['sent']} device(s)")
+        except Exception as e:
+            print(f"[routines] {type(e).__name__}: {e}", flush=True)
+        try:
             await asyncio.to_thread(proactive.run_due)
         except Exception as e:
             print(f"[proactive] {type(e).__name__}: {e}", flush=True)

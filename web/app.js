@@ -156,6 +156,11 @@ const RECEIPT = {
   calendar_add: (r) => `Added to calendar: ${r.title}, ${r.when}`,
   calendar_move: (r) => `Moved: ${r.title}, ${r.when}`,
   calendar_delete: (r) => `Deleted from calendar: ${r.title}`,
+  routine_check: (r) => r.checked.map((x) => x.split(": ").pop()).join(" · ") + (r.water_logged_ml ? ` (+${r.water_logged_ml} ml water)` : ""),
+  routine_plan_set: (r) => `Routine saved: ${r.routine} · ${r.items} items`,
+  routine_plan_remove: (r) => `Routine stopped: ${r.removed}`,
+  one_thing_set: (r) => `Today's one thing: ${r.one_thing}`,
+  one_thing_done: (r) => r.done ? "One thing: done" : "One thing: not today",
   bill_set: (r) => "Bill saved: " + r.name + ", $" + r.amount + " on day " + r.day,
   bill_remove: (r) => "Bill removed: " + r.removed,
   money_account_spendable: (r) => r.account + (r.counts_as_spendable ? ": counts as spendable" : ": not counted as spendable"),
@@ -191,6 +196,17 @@ async function refreshPanels() {
     fill("p-log", d.activity, (a) => `<b>${esc(a.when.split(", ").pop())}</b><span>${esc(logText(a))}</span>`, "Nothing yet.");
     if (d.calendar_connected) {
       fill("p-calendar", d.calendar_today, (e) => `<b>${esc(e.when.includes("all day") ? "All day" : e.when.split(", ").pop().split(" to ")[0])}</b><span>${esc(e.title)}</span>`, "Nothing today.");
+    }
+    const rt = d.routine;
+    $("c-routine").hidden = !rt;
+    if (rt) {
+      $("rt-name").textContent = rt.name ? rt.name + (rt.active ? "" : " · " + rt.window.split("-")[0]) : "Today";
+      $("rt-streak").textContent = rt.streak ? `🔥 ${rt.streak}-day streak` : "";
+      $("rt-count").textContent = rt.name ? `${rt.done}/${rt.total}` : "";
+      $("rt-next").textContent = rt.name ? (rt.next ? "Next: " + rt.next : "All done, sir.") : "";
+      $("rt-segs").innerHTML = rt.name ? Array.from({ length: rt.total }, (_, i) => `<i class="${i < rt.done ? "on" : ""}"></i>`).join("") : "";
+      const o = rt.one_thing;
+      $("rt-one").innerHTML = o ? `<b>Today's one thing${o.done === true ? " · done ✓" : o.done === false ? " · missed" : ""}</b>${esc(o.text)}` : "";
     }
     $("cal-btn").hidden = !!d.calendar_connected;
     $("money-btn").hidden = !!d.money_connected;
