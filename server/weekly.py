@@ -37,7 +37,7 @@ def _last_week() -> dict:
     from . import fitness
     return {"days_with_food_logged": len(food), "avg_kcal": avg(food, "k"), "avg_protein_g": avg(food, "p"),
             "days_with_water_logged": len(water), "avg_water_ml": avg(water, "ml"),
-            "workout_days_logged": workout_days, "roadmap_sessions_done": sessions, "routines_done": routines,
+            "workout_days_logged": workout_days, "training_sessions_done": sessions, "routines_done": routines,
             "reminders_delivered": fired, "weight": fitness.weight_trend(),
             "targets": {"kcal": db.get_setting("kcal_target"), "protein_g": db.get_setting("protein_target_g"),
                         "water_ml": db.get_setting("water_goal_ml")}}
@@ -93,7 +93,7 @@ It's a conversation, not a report. Listen first, plan second. Keep each turn sho
    "What does your work week look like, and is there anything new this week?" Then stop and wait.
 3. Let him finish. If he's still giving details, just acknowledge briefly and wait for the rest. Don't propose a plan
    until he says he's done or asks for it.
-4. Then propose: which days for the Roadmap sessions, and blocks for Cross Spur, fitted around what he told you.
+4. Then propose: which days for his training sessions, and blocks for Cross Spur, fitted around what he told you.
    Ask "Shall I add these?" and only call calendar_add after a yes.
 5. Agree three priorities and save them with set_week_priorities. Close with one encouraging line.
 """
@@ -101,7 +101,7 @@ It's a conversation, not a report. Listen first, plan second. Keep each turn sho
 TOOLS = [
     {"name": "weekly_review", "strict": True,
      "description": "Everything for the weekly check-in: last week's recap (training, protein, water, weight, routines) and "
-                    "the week ahead (8 days of calendar, reminders, overdue routines, Roadmap sessions, Cross Spur ideas).",
+                    "the week ahead (8 days of calendar, reminders, overdue routines, training plan, Cross Spur ideas).",
      "input_schema": _obj({}, [])},
     {"name": "set_week_priorities", "strict": True,
      "description": "Save the owner's top priorities for this week (3 is ideal). Shown on screen and in morning summaries.",

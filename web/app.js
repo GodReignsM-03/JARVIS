@@ -151,8 +151,8 @@ const RECEIPT = {
   set_fitness_targets: (r) => `Targets: ${r.kcal_target} kcal, ${r.protein_target_g} g protein`,
   set_program: () => `Training notes saved`,
   set_week_priorities: (r) => `This week: ${r.priorities.join(" · ")}`,
-  complete_session: (r) => `Done: ${r.completed || "session"}`,
-  set_program_start: (r) => `Roadmap: week ${r.week || 1} of 12`,
+  training_plan_set: (r) => `Training plan saved: ${r.plan}`,
+  session_done: (r) => `Workout done: ${r.done}`,
   calendar_add: (r) => `Added to calendar: ${r.title}, ${r.when}`,
   calendar_move: (r) => `Moved: ${r.title}, ${r.when}`,
   calendar_delete: (r) => `Deleted from calendar: ${r.title}`,
@@ -224,10 +224,9 @@ async function refreshPanels() {
     if (d.training) {
       const t = d.training;
       const tr = $("p-training");
-      tr.classList.toggle("quiet", !t.started);
-      tr.innerHTML = !t.started ? "Tell Jarvis your start date"
-        : t.finished ? "Done<small>90 days complete</small>"
-        : `Wk ${t.week}<small>of 12 · next: ` + (t.next_session ? `Day ${t.next_session.day}` : "rest") + "</small>";
+      tr.classList.toggle("quiet", !t.set);
+      tr.innerHTML = !t.set ? "Ask Jarvis to build your plan"
+        : esc(t.today) + "<small>" + (t.done ? "done today ✓" : esc(t.name)) + "</small>";
     }
     if (d.fuel) {
       const f = d.fuel;

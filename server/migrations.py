@@ -53,16 +53,39 @@ def _routines_2026_12():
 def _physique_goal_2026_12():
     fact = ("Physique goal: the 'superhero' aesthetic he calls the Batman split (a TikTok trend): V-taper with wide "
             "shoulders and lats, full chest, big arms, visible abs. When he asks about training, look up what the "
-            "trend prescribes if needed, and fit it to the lean bulk and the Rookie's Roadmap rather than replacing it "
-            "mid-program.")
+            "trend prescribes if needed, and fit it to the lean bulk and his gym schedule.")
     with db.conn() as c:
         if not c.execute("SELECT 1 FROM memories WHERE fact=? AND active=1", (fact,)).fetchone():
             c.execute("INSERT INTO memories (fact, category, created_utc) VALUES (?,?,?)", (fact, "goal", db.now_utc()))
     db.log("goal remembered", "Batman split / superhero physique")
 
 
+def _retire_roadmap_2026_12():
+    """He no longer does bull riding, so the Rookie's Roadmap is retired; memories that tie him to it are rewritten."""
+    with db.conn() as c:
+        rows = c.execute("SELECT id, fact FROM memories WHERE active=1 AND fact LIKE '%Roadmap%'").fetchall()
+        for r in rows:
+            fact = r["fact"]
+            if fact.startswith("Lean bulk from 145 lb"):
+                fact = "Lean bulk from 145 lb toward 165-170 lb; height 5 ft 5 in."
+            elif fact.startswith("Physique goal:"):
+                fact = ("Physique goal: the 'superhero' aesthetic he calls the Batman split (a TikTok trend): V-taper with "
+                        "wide shoulders and lats, full chest, big arms, visible abs. When he asks about training, look up "
+                        "what the trend prescribes if needed, and fit it to the lean bulk and his gym schedule.")
+            else:
+                continue
+            c.execute("UPDATE memories SET fact=? WHERE id=?", (fact, r["id"]))
+        if not c.execute("SELECT 1 FROM memories WHERE active=1 AND fact LIKE 'No longer does bull riding%'").fetchone():
+            c.execute("INSERT INTO memories (fact, category, created_utc) VALUES (?,?,?)",
+                      ("No longer does bull riding; the Rookie's Roadmap (a bull-riding program) is retired. Don't suggest it.",
+                       "goal", db.now_utc()))
+    db.set_setting("program_start", "")
+    db.log("program retired", "Rookie's Roadmap (bull riding)")
+
+
 MIGRATIONS = [("owner_stats_2026_11", _owner_stats_2026_11), ("routines_2026_12", _routines_2026_12),
-              ("physique_goal_2026_12", _physique_goal_2026_12)]
+              ("physique_goal_2026_12", _physique_goal_2026_12),
+              ("retire_roadmap_2026_12", _retire_roadmap_2026_12)]
 
 
 def run() -> None:

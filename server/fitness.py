@@ -224,6 +224,78 @@ def set_fitness_targets(kcal: int, protein_g: float, goal_weight_lb: float, week
     return {"ok": True, **{k: db.get_setting(k) for k in DEFAULTS}}
 
 
+# ---------- his own weekly training plan (the Rookie's Roadmap is retired: it was for bull riding) ----------
+WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def _plan() -> dict | None:
+    raw = db.get_setting("training_plan")
+    return _json.loads(raw) if raw else None
+
+
+def training_plan_set(name: str, goal: str, days: list, notes: str) -> dict:
+    out = {}
+    for d in days:
+        wd = str(d.get("weekday", "")).lower()[:3]
+        if wd not in WEEKDAYS:
+            continue
+        out[wd] = {"focus": str(d.get("focus", ""))[:60],
+                   "exercises": [{"name": str(e.get("name", ""))[:50], "sets": int(e.get("sets") or 0), "reps": str(e.get("reps", ""))[:12]}
+                                 for e in (d.get("exercises") or []) if e.get("name")]}
+    if not out:
+        return {"ok": False, "error": "The plan needs at least one training day (weekday mon-sun)."}
+    plan = {"name": name.strip()[:60], "goal": goal.strip()[:200], "days": out, "notes": notes[:800]}
+    db.set_setting("training_plan", _json.dumps(plan))
+    db.log("training plan", f"{plan['name']}: " + ", ".join(f"{k} {v['focus']}" for k, v in out.items()))
+    return {"ok": True, "plan": plan["name"], "days": {k: v["focus"] for k, v in out.items()}}
+
+
+def training_today() -> dict:
+    plan = _plan()
+    if not plan:
+        return {"ok": True, "plan": None, "note": "No training plan yet. Offer to build one with him."}
+    from . import rituals, tools as _t
+    now = datetime.now(_t.tz())
+    wd = WEEKDAYS[now.weekday()]
+    sess = plan["days"].get(wd)
+    last = {}
+    if sess:
+        for e in sess["exercises"]:
+            p = exercise_progress(e["name"])
+            if p.get("sessions"):
+                last[e["name"]] = p["sessions"][0]
+    with db.conn() as c:
+        done = c.execute("SELECT 1 FROM sessions_done WHERE local_day=? AND program_week=0", (now.strftime("%Y-%m-%d"),)).fetchone()
+    return {"ok": True, "plan": plan["name"], "goal": plan["goal"], "today": wd, "session": sess or "rest day",
+            "done_today": bool(done), "last_time": last, "early_work_day": rituals.is_early_work_day(now),
+            "notes": plan["notes"]}
+
+
+def session_done(notes: str) -> dict:
+    plan = _plan()
+    from . import tools as _t
+    now = datetime.now(_t.tz())
+    wd = WEEKDAYS[now.weekday()]
+    focus = ((plan or {}).get("days", {}).get(wd) or {}).get("focus") or "Workout"
+    with db.conn() as c:
+        c.execute("INSERT INTO sessions_done (local_day, program_week, day_number, name, notes, logged_utc) VALUES (?,?,?,?,?,?)",
+                  (now.strftime("%Y-%m-%d"), 0, now.weekday() + 1, focus, notes[:300], db.now_utc()))
+    db.log("workout done", focus)
+    return {"ok": True, "done": focus}
+
+
+def training_card() -> dict:
+    plan = _plan()
+    if not plan:
+        return {"set": False}
+    from . import tools as _t
+    now = datetime.now(_t.tz())
+    sess = plan["days"].get(WEEKDAYS[now.weekday()])
+    with db.conn() as c:
+        done = c.execute("SELECT 1 FROM sessions_done WHERE local_day=? AND program_week=0", (now.strftime("%Y-%m-%d"),)).fetchone()
+    return {"set": True, "name": plan["name"], "today": sess["focus"] if sess else "Rest day", "done": bool(done)}
+
+
 def set_program(description: str) -> dict:
     db.set_setting("fitness_program", description[:3000])
     db.log("training program", description[:80])
@@ -237,15 +309,14 @@ def context_lines() -> list[str]:
     if t.get("latest_lb"):
         lines.append(f"Weight: latest {t['latest_lb']} lb, goal {t['goal_lb']:g} lb"
                      + (f", gaining {t['gain_per_week_lb']} lb/week ({t['verdict']})" if "verdict" in t else "") + ".")
-    st = program_status()
-    if not st.get("started"):
-        lines.append("Training: Rookie's Roadmap loaded, start date not set yet (ask which date he started week 1).")
-    elif st.get("finished"):
-        lines.append("Training: the 90-day Rookie's Roadmap is complete.")
+    plan = _plan()
+    if plan:
+        card = training_card()
+        lines.append(f"Training plan '{plan['name']}' ({plan['goal']}); today: {card['today']}"
+                     + (" (done)" if card["done"] else "") + ". Use training_today for the full session.")
     else:
-        nxt = st["next_session"]
-        lines.append(f"Training: Rookie's Roadmap week {st['week']} of 12, {st['phase']}, {st['sessions_this_week']}; next: "
-                     + (f"Day {nxt['day']} {nxt['name']}" if nxt else "rest/recovery") + ". Use program_status for the full session.")
+        lines.append("Training: no plan yet. The Rookie's Roadmap is retired (it was for bull riding, which he no longer "
+                     "does). Offer to build his superhero-aesthetic 'Batman split' plan with him.")
     prog = db.get_setting("fitness_program")
     if prog:
         lines.append("Owner's own training notes: " + prog[:300])
@@ -285,22 +356,27 @@ TOOLS = [
      "description": "Change daily calorie/protein targets, goal weight or weekly gain rate. Use 0 for anything unchanged.",
      "input_schema": _obj({"kcal": {"type": "integer"}, "protein_g": {"type": "number"}, "goal_weight_lb": {"type": "number"},
                            "weekly_gain_lb": {"type": "number"}}, ["kcal", "protein_g", "goal_weight_lb", "weekly_gain_lb"])},
-    {"name": "program_status", "strict": True,
-     "description": "Where he is in the Rookie's Roadmap (week, phase, sessions done this week) and the full next session "
-                    "with every exercise. Use for 'what's my workout today'. Read the session briefly: name, main lifts, "
-                    "and offer the full list on screen.",
+    {"name": "training_plan_set", "strict": True,
+     "description": "Save his weekly training plan: name, goal, the training days (weekday mon-sun, focus like 'Chest & "
+                    "shoulders', exercises with sets and reps such as '8-12'), and notes (progression, express version for "
+                    "early work days). Replaces the old plan. Read it back and get his yes first.",
+     "input_schema": _obj({"name": {"type": "string"}, "goal": {"type": "string"},
+                           "days": {"type": "array", "items": _obj({
+                               "weekday": {"type": "string"}, "focus": {"type": "string"},
+                               "exercises": {"type": "array", "items": _obj({"name": {"type": "string"}, "sets": {"type": "integer"},
+                                                                             "reps": {"type": "string"}}, ["name", "sets", "reps"])}},
+                               ["weekday", "focus", "exercises"])},
+                           "notes": {"type": "string"}}, ["name", "goal", "days", "notes"])},
+    {"name": "training_today", "strict": True,
+     "description": "Today's session from his plan (or rest day), what he lifted last time on each exercise, whether "
+                    "it's an early work day (use the express version), and whether it's done. For 'what's my workout today'.",
      "input_schema": _obj({}, [])},
-    {"name": "complete_session", "strict": True,
-     "description": "Mark a Rookie's Roadmap session done (day number within the current phase), e.g. after 'I finished "
-                    "today's workout'. If he gives weights, also log them with log_workout.",
-     "input_schema": _obj({"day_number": {"type": "integer"}, "notes": {"type": "string"}}, ["day_number", "notes"])},
-    {"name": "set_program_start", "strict": True,
-     "description": "Set the date (YYYY-MM-DD) of week 1, day 1 of the Rookie's Roadmap. If he's already in week N, "
-                    "use a date N-1 weeks back.",
-     "input_schema": _obj({"start_local_date": {"type": "string"}}, ["start_local_date"])},
+    {"name": "session_done", "strict": True,
+     "description": "Mark today's workout done. If he gives weights, also log them with log_workout.",
+     "input_schema": _obj({"notes": {"type": "string"}}, ["notes"])},
     {"name": "set_program", "strict": True,
-     "description": "Save extra training notes in his words (e.g. which weekdays he trains, injuries, equipment). "
-                    "The Rookie's Roadmap itself is already loaded. Replaces previous notes.",
+     "description": "Save extra training notes in his words (injuries, equipment, preferences). The weekly plan itself "
+                    "goes in training_plan_set. Replaces previous notes.",
      "input_schema": _obj({"description": {"type": "string"}}, ["description"])},
 ]
 HANDLERS = {t["name"]: globals()[t["name"]] for t in TOOLS}
