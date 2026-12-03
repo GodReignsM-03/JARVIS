@@ -57,7 +57,7 @@ async def health():
         "server": _server_info,
         "fast": config.FAST,
         "notification_devices": push.count(),
-        "safe_mode": brain._safe_mode,
+        "safe_mode": brain._safe_mode, "web_search": brain._web_ok,
         "last_error": brain.last_error,
         "backup": backup.status(),
     }

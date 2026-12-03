@@ -73,6 +73,7 @@ VOICE_RULES = """
 
 # MK XI: Anthropic's own web search (runs on their side; $10 per 1,000 searches). At most 3 searches per question.
 WEB_SEARCH = {"type": "web_search_20260209", "name": "web_search", "max_uses": 3}
+_web_ok = True  # turned off for this run if Anthropic rejects web search (e.g. not enabled for the account)
 WEB_GUIDE = """
 ## Web search
 - You can search the web. Use it for anything current or factual you're not sure of: news, prices, opening hours,
@@ -248,7 +249,7 @@ def _api_messages(history: list[dict]) -> list[dict]:
 
 async def chat(session: str, text: str) -> AsyncIterator[dict]:
     """Yield events: {"type":"sentence","text":...}, {"type":"action",...}, then {"type":"done", ...} or {"type":"error", ...}."""
-    global _fast_ok, _safe_mode, last_error
+    global _fast_ok, _safe_mode, _web_ok, last_error
     if config.MODEL not in config.KNOWN_MODELS:
         yield {"type": "error", "message": f"Unknown model '{config.MODEL}'. I have: {sorted(config.KNOWN_MODELS)}"}
         return
@@ -288,7 +289,7 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
                 system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}},
                         {"type": "text", "text": standing, "cache_control": {"type": "ephemeral"}}],
                 tools=(tools.TOOLS if not _safe_mode else [{k: v for k, v in t.items() if k != "strict"} for t in tools.TOOLS])
-                      + [WEB_SEARCH],
+                      + ([WEB_SEARCH] if _web_ok else []),
                 output_config={"effort": effort},  # Opus 5.5 always thinks; "low" = least thinking
                 messages=_api_messages(history),
                 betas=([] if _safe_mode else BETAS) + (["fast-mode-2026-02-01"] if use_fast else []),
@@ -382,6 +383,13 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
                "usage": totals}
     except (anthropic.BadRequestError, anthropic.PermissionDeniedError, anthropic.NotFoundError) as e:
         last_error = f"{e.status_code}: {e.message}"[:500]
+        if _web_ok and not spoken_any and "web" in str(e.message).lower():
+            _web_ok = False  # answer without web search rather than not at all
+            del history[start_len:]
+            print(f"[brain] web search rejected ({last_error}); continuing without it", flush=True)
+            async for ev in chat(session, text):
+                yield ev
+            return
         if not spoken_any and not use_fast and not _safe_mode and isinstance(e, anthropic.BadRequestError):
             _safe_mode = True
             del history[start_len:]
