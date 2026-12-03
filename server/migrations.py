@@ -83,9 +83,23 @@ def _retire_roadmap_2026_12():
     db.log("program retired", "Rookie's Roadmap (bull riding)")
 
 
+def _batman_split_2026_12():
+    """What the Batman split is (from the owner's own research, Dec 2026), so Jarvis doesn't need a web search."""
+    fact = ("Batman split (TikTok aesthetic split, owner's research): 5-6 gym days, every major muscle trained twice a "
+            "week, no single official version. Common pattern: chest + biceps, back + triceps, legs + abs, rest, chest + "
+            "back, shoulders + arms. Shoulders fully capped (overhead press, lateral raises, rear delts); arms with "
+            "preacher curls, hammer curls, triceps pushdowns, overhead triceps extensions. Note: that common pattern "
+            "hits legs only once a week; for the lean bulk to 170, suggest a second lower-body session.")
+    with db.conn() as c:
+        if not c.execute("SELECT 1 FROM memories WHERE fact=? AND active=1", (fact,)).fetchone():
+            c.execute("INSERT INTO memories (fact, category, created_utc) VALUES (?,?,?)", (fact, "goal", db.now_utc()))
+    db.log("remembered", "what the Batman split is")
+
+
 MIGRATIONS = [("owner_stats_2026_11", _owner_stats_2026_11), ("routines_2026_12", _routines_2026_12),
               ("physique_goal_2026_12", _physique_goal_2026_12),
-              ("retire_roadmap_2026_12", _retire_roadmap_2026_12)]
+              ("retire_roadmap_2026_12", _retire_roadmap_2026_12),
+              ("batman_split_2026_12", _batman_split_2026_12)]
 
 
 def run() -> None:
