@@ -50,7 +50,19 @@ def _routines_2026_12():
            "(work past 8 PM) do only prep, brush and lights out.")
 
 
-MIGRATIONS = [("owner_stats_2026_11", _owner_stats_2026_11), ("routines_2026_12", _routines_2026_12)]
+def _physique_goal_2026_12():
+    fact = ("Physique goal: the 'superhero' aesthetic he calls the Batman split (a TikTok trend): V-taper with wide "
+            "shoulders and lats, full chest, big arms, visible abs. When he asks about training, look up what the "
+            "trend prescribes if needed, and fit it to the lean bulk and the Rookie's Roadmap rather than replacing it "
+            "mid-program.")
+    with db.conn() as c:
+        if not c.execute("SELECT 1 FROM memories WHERE fact=? AND active=1", (fact,)).fetchone():
+            c.execute("INSERT INTO memories (fact, category, created_utc) VALUES (?,?,?)", (fact, "goal", db.now_utc()))
+    db.log("goal remembered", "Batman split / superhero physique")
+
+
+MIGRATIONS = [("owner_stats_2026_11", _owner_stats_2026_11), ("routines_2026_12", _routines_2026_12),
+              ("physique_goal_2026_12", _physique_goal_2026_12)]
 
 
 def run() -> None:
