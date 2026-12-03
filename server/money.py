@@ -431,6 +431,17 @@ def alerts() -> list[str]:
     if not connected() or db.get_setting("nudge_money", "on") != "on":
         return out
     day = datetime.now(_tz()).strftime("%Y-%m-%d")
+    # Paychecks and other deposits of $200+ that arrived since the last check: tell him once each.
+    since = int(db.get_setting("money_deposit_seen") or 0)
+    with db.conn() as c:
+        new = c.execute("SELECT id, posted, amount, description FROM money_tx WHERE amount >= 200 AND pending=0 "
+                        "AND posted > ? ORDER BY posted", (since,)).fetchall()
+    if new:
+        db.set_setting("money_deposit_seen", str(max(r["posted"] for r in new)))
+        if since:  # the very first download only sets the starting point (no alerts for old deposits)
+            for r in new[-3:]:
+                word = "Your paycheck landed" if any(k in r["description"].lower() for k in ("payroll", "paycom", "dir dep", "direct dep")) else "Deposit in"
+                out.append(f"{word}, sir: ${r['amount']:,.2f}.")
     acc = accounts()
     low = float(db.get_setting("money_low", "100"))
     total = sum(_spendable(a) for a in acc)
