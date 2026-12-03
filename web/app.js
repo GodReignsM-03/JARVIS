@@ -377,7 +377,8 @@ function chime() {
   });
 }
 
-// Feed Jarvis's voice level into the orb.
+// Feed Jarvis's voice level (and its shape, for the voice ring) into the orb.
+let meterFreq = null;
 function meter() {
   if (analyser) {
     const data = new Uint8Array(analyser.fftSize);
@@ -385,6 +386,7 @@ function meter() {
     let sum = 0;
     for (const v of data) { const x = (v - 128) / 128; sum += x * x; }
     Orb.setLevel(phase === "speaking" ? Math.min(1, Math.sqrt(sum / data.length) * 4) : 0);
+    if (phase === "speaking") { const f = meterFreq || (meterFreq = new Uint8Array(analyser.frequencyBinCount)); analyser.getByteFrequencyData(f); Orb.setSpectrum(f); }
   }
   requestAnimationFrame(meter);
 }
@@ -513,6 +515,7 @@ class WhisperRecognition {
       const x = e.inputBuffer.getChannelData(0);
       let sum = 0; for (let i = 0; i < x.length; i++) sum += x[i] * x[i];
       const rms = Math.sqrt(sum / x.length), frame = new Float32Array(x);
+      Orb.setMic(Math.min(1, Math.max(0, rms - floor * 1.5) * 14));  // the orb's ring moves with your voice
       if (!me || !me.active) { pre = []; clip = []; speaking = false; loud = 0; return; }
       if (!speaking) {
         floor = floor * 0.97 + Math.min(rms, 0.05) * 0.03;          // learns the room's background noise
