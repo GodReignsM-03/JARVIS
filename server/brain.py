@@ -387,6 +387,12 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
                "usage": totals}
     except (anthropic.BadRequestError, anthropic.PermissionDeniedError, anthropic.NotFoundError) as e:
         last_error = f"{e.status_code}: {e.message}"[:500]
+        if "credit balance" in str(e.message).lower() or "billing" in str(e.message).lower():
+            del history[start_len:]  # an account problem, not a request problem: don't switch settings
+            print(f"[brain] out of API credit ({last_error})", flush=True)
+            yield {"type": "error", "message": "My API credit has run out, sir. Add credit in the Anthropic console under "
+                                               "Billing, and I'll be right back."}
+            return
         if _web_ok and not spoken_any and "web" in str(e.message).lower():
             _web_ok = False  # answer without web search rather than not at all
             del history[start_len:]
