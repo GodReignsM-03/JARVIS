@@ -24,6 +24,11 @@ STATIC = {  # explicit allowlist: nothing else is ever served
     "/icon-192.png": ("icon-192.png", "image/png"),
     "/icon-512.png": ("icon-512.png", "image/png"),
     "/apple-touch-icon.png": ("icon-192.png", "image/png"),
+    # Inter (SIL Open Font License), bundled so the look is the same on Windows and iPhone
+    "/fonts/inter-light.woff2": ("fonts/inter-light.woff2", "font/woff2"),
+    "/fonts/inter-regular.woff2": ("fonts/inter-regular.woff2", "font/woff2"),
+    "/fonts/inter-medium.woff2": ("fonts/inter-medium.woff2", "font/woff2"),
+    "/fonts/inter-semibold.woff2": ("fonts/inter-semibold.woff2", "font/woff2"),
 }
 
 

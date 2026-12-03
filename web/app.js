@@ -194,37 +194,47 @@ async function refreshPanels() {
     }
     $("cal-btn").hidden = !!d.calendar_connected;
     $("money-btn").hidden = !!d.money_connected;
-    $("p-money").textContent = !d.money_connected ? "Not connected" : !d.money ? "—"
-      : "$" + Math.round(d.money.spendable).toLocaleString() + " spendable" + (d.money.bills_soon.length
-        ? " · " + d.money.bills_soon[0].name + " due " + d.money.bills_soon[0].due.split(" ")[0] : "");
+    const money = $("p-money");
+    money.classList.toggle("quiet", !d.money_connected || !d.money);
+    money.innerHTML = !d.money_connected ? "Not connected" : !d.money ? "—"
+      : "$" + Math.round(d.money.spendable).toLocaleString() + "<small>spendable" + (d.money.bills_soon.length
+        ? " · " + esc(d.money.bills_soon[0].name) + " due " + esc(d.money.bills_soon[0].due.split(" ")[0]) : "") + "</small>";
     $("mail-btn").hidden = !d.calendar_connected || (!!d.gmail_ready && !!d.gscript_current);
-    $("p-mail").textContent = !d.gmail_ready ? "Not on yet"
-      : d.mail ? `${d.mail.inbox_unread_primary} unread · ${d.mail.promotions + d.mail.social + d.mail.updates} clutter` : "—";
+    const mail = $("p-mail");
+    mail.classList.toggle("quiet", !d.gmail_ready || !d.mail);
+    mail.innerHTML = !d.gmail_ready ? "Not on yet"
+      : d.mail ? `${d.mail.inbox_unread_primary}<small>unread · ${d.mail.promotions + d.mail.social + d.mail.updates} clutter</small>` : "—";
     if (d.priorities) fill("p-priorities", d.priorities, (x) => `<span>${esc(x)}</span>`, "Set in your weekly check-in.");
     if (d.training) {
       const t = d.training;
-      $("p-training").textContent = !t.started ? "Roadmap loaded: tell Jarvis your start date"
-        : t.finished ? "90 days complete"
-        : `Week ${t.week}/12 · ${t.sessions_this_week} · Next: ` + (t.next_session ? `Day ${t.next_session.day} ${t.next_session.name}` : "rest");
+      const tr = $("p-training");
+      tr.classList.toggle("quiet", !t.started);
+      tr.innerHTML = !t.started ? "Tell Jarvis your start date"
+        : t.finished ? "Done<small>90 days complete</small>"
+        : `Wk ${t.week}<small>of 12 · next: ` + (t.next_session ? `Day ${t.next_session.day}` : "rest") + "</small>";
     }
     if (d.fuel) {
       const f = d.fuel;
-      $("p-kcal").textContent = `${f.today_kcal} / ${f.kcal_target} kcal`;
-      $("p-kcal-bar").style.width = Math.min(100, (100 * f.today_kcal) / f.kcal_target) + "%";
-      $("p-protein").textContent = `${f.today_protein_g} / ${f.protein_target_g} g protein`;
-      $("p-protein-bar").style.width = Math.min(100, (100 * f.today_protein_g) / f.protein_target_g) + "%";
+      $("p-kcal").textContent = Math.round(f.today_kcal).toLocaleString();
+      $("r-kcal").style.setProperty("--p", Math.min(100, (100 * f.today_kcal) / f.kcal_target));
+      $("p-protein").textContent = Math.round(f.today_protein_g) + " g";
+      $("r-protein").style.setProperty("--p", Math.min(100, (100 * f.today_protein_g) / f.protein_target_g));
     }
     const w = d.water;
-    $("p-water").textContent = `${w.today_ml} / ${w.goal_ml} ml`;
-    $("p-water-bar").style.width = Math.min(100, (100 * w.today_ml) / w.goal_ml) + "%";
-    $("s-water").textContent = `${(w.today_ml / 1000).toFixed(1)} / ${(w.goal_ml / 1000).toFixed(1)} L`;
-    $("s-next").textContent = d.reminders.length ? d.reminders[0].text.slice(0, 22) : "—";
-    $("m-spend").textContent = "$" + d.month_usd.toFixed(2);
+    $("p-water").textContent = (w.today_ml / 1000).toFixed(1) + " L";
+    $("r-water").style.setProperty("--p", Math.min(100, (100 * w.today_ml) / w.goal_ml));
+    $("s-next").textContent = d.reminders.length > 1 ? d.reminders.length + " upcoming" : "";
+    $("m-spend").textContent = "Brain $" + d.month_usd.toFixed(2) + " this month";
   } catch (_) {}
 }
-setInterval(() => {
-  $("s-time").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}, 1000);
+function tickClock() {
+  const now = new Date(), h = now.getHours();
+  $("s-time").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  $("s-date").textContent = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  $("greet").textContent = (h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening") + ", sir";
+}
+tickClock();
+setInterval(tickClock, 1000);
 
 $("flight-copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(flightReport()); $("flight-copy").textContent = "Copied: paste it to Claude"; }
@@ -268,6 +278,30 @@ $("cal-connect").addEventListener("click", async () => {
     } else $("cal-msg").textContent = "Not connected: " + (r.error || "unknown problem");
   } catch (e) { $("cal-msg").textContent = "Not connected: " + e.message; }
 });
+
+// ---------- Set-up pill: the "connect / turn on" buttons live in one small menu ----------
+(function () {
+  const pill = $("setup-pill"), menu = $("setup-menu");
+  const items = () => [...menu.querySelectorAll("button")].filter((b) => !b.hidden);
+  const update = () => {
+    const n = items().length;
+    const label = n === 1 ? items()[0].textContent : `${n} to set up`;
+    // only touch what changed: setting the same value again would wake this watcher forever
+    if (pill.hidden !== (n === 0)) pill.hidden = n === 0;
+    if (pill.textContent !== label) pill.textContent = label;
+    if (!n && !menu.hidden) menu.hidden = true;
+  };
+  pill.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (items().length === 1) { items()[0].click(); return; }   // just one: go straight to it
+    menu.hidden = !menu.hidden; pill.setAttribute("aria-expanded", String(!menu.hidden));
+  });
+  const close = () => { if (!menu.hidden) menu.hidden = true; };
+  menu.addEventListener("click", close);
+  document.addEventListener("click", close);
+  new MutationObserver(update).observe(menu, { subtree: true, attributes: true, attributeFilter: ["hidden"], childList: true, characterData: true });
+  update();
+})();
 
 // ---------- Bank (SimpleFIN, read-only) ----------
 $("money-btn").addEventListener("click", () => { $("money-setup").hidden = false; });
@@ -444,7 +478,7 @@ async function ask(text, heardAt) {
           const u = ev.usage;
           rec("cost", { usd: (u.cost_usd ?? 0).toFixed(4), steps: u.steps || 1, fresh_in: u.input, cache_read: u.cache_read,
                         cache_write: u.cache_write || 0, out: u.output, standing: u.standing || "" });
-          $("m-spend").textContent = "$" + ev.month_usd.toFixed(2) + (ev.fast ? " · fast" : "");
+          $("m-spend").textContent = "Brain $" + ev.month_usd.toFixed(2) + " this month" + (ev.fast ? " · fast" : "");
           refreshPanels();
         }
       }

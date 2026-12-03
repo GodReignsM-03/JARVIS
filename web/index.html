@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#030a14">
+  <meta name="theme-color" content="#04060b">
   <title>JARVIS</title>
+  <link rel="preload" href="/fonts/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
   <link rel="manifest" href="/manifest.json">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -14,40 +15,28 @@
 <body>
   <div id="hud">
     <header>
-      <div class="brand">J.A.R.V.I.S. <span id="mark" class="mark"></span><small>just a rather very intelligent system</small></div>
-      <div class="stats">
-        <div><span>Local time</span><b id="s-time">—</b></div>
-        <div><span>Next</span><b id="s-next">—</b></div>
-        <div><span>Water</span><b id="s-water">—</b></div>
-        <div><span>Brain · month</span><b id="m-spend">—</b></div>
-      </div>
+      <div class="brand"><span class="word">JARVIS</span><span id="mark" class="mark"></span></div>
+      <div class="greet"><h1 id="greet">Good evening, sir</h1><p><span id="s-date">—</span> · <span id="s-time">—</span></p></div>
       <div id="status" class="status">offline</div>
     </header>
 
-    <aside id="left" class="panel">
-      <h2>Today</h2>
-      <h3>This week</h3>
-      <ol id="p-priorities" class="list"><li class="empty">Set in your weekly check-in.</li></ol>
-      <h3>Calendar</h3>
-      <ol id="p-calendar" class="list"><li class="empty">Not connected.</li></ol>
-      <h3>Reminders</h3>
-      <ol id="p-reminders" class="list"><li class="empty">Nothing scheduled.</li></ol>
-      <h3>Overdue</h3>
-      <ol id="p-overdue" class="list"><li class="empty">All caught up.</li></ol>
-      <h3>Training</h3>
-      <div id="p-training" class="sub">—</div>
-      <h3>Fuel</h3>
-      <div class="bar"><i id="p-kcal-bar"></i></div>
-      <div id="p-kcal" class="sub">—</div>
-      <div class="bar"><i id="p-protein-bar" class="protein"></i></div>
-      <div id="p-protein" class="sub">—</div>
-      <h3>Money</h3>
-      <div id="p-money" class="sub">—</div>
-      <h3>Inbox</h3>
-      <div id="p-mail" class="sub">—</div>
-      <h3>Water</h3>
-      <div class="bar"><i id="p-water-bar"></i></div>
-      <div id="p-water" class="sub">—</div>
+    <aside id="left" class="col">
+      <section class="card">
+        <div class="label">Today</div>
+        <ol id="p-calendar" class="list events"><li class="empty">Not connected.</li></ol>
+      </section>
+      <section class="card">
+        <div class="label">Reminders <span id="s-next" class="hint"></span></div>
+        <ol id="p-reminders" class="list events"><li class="empty">Nothing scheduled.</li></ol>
+      </section>
+      <section class="card" id="c-overdue">
+        <div class="label">Overdue</div>
+        <ol id="p-overdue" class="list events"><li class="empty">All caught up.</li></ol>
+      </section>
+      <section class="card">
+        <div class="label">This week</div>
+        <ol id="p-priorities" class="list priorities"><li class="empty">Set in your weekly check-in.</li></ol>
+      </section>
     </aside>
 
     <main>
@@ -58,13 +47,29 @@
       <div id="receipts" aria-live="polite"></div>
     </main>
 
-    <aside id="right" class="panel">
-      <h2>Reactor</h2>
-      <div class="reactor"><div class="ring"><div class="core"></div></div><div id="reactor-label">Standing by</div></div>
-      <h3>Log</h3>
-      <ol id="p-log" class="list log"><li class="empty">Nothing yet.</li></ol>
-      <details class="diag">
-        <summary>Diagnostics</summary>
+    <aside id="right" class="col">
+      <section class="card">
+        <div class="label">Money</div>
+        <div id="p-money" class="figure">—</div>
+      </section>
+      <section class="card">
+        <div class="label">Fuel &amp; water</div>
+        <div class="rings">
+          <div class="ring gold" id="r-kcal"><div class="ring-in"><b id="p-kcal">—</b><span>kcal</span></div></div>
+          <div class="ring violet" id="r-protein"><div class="ring-in"><b id="p-protein">—</b><span>protein</span></div></div>
+          <div class="ring cyan" id="r-water"><div class="ring-in"><b id="p-water">—</b><span>water</span></div></div>
+        </div>
+      </section>
+      <section class="card two">
+        <div><div class="label">Inbox</div><div id="p-mail" class="figure sm">—</div></div>
+        <div><div class="label">Roadmap</div><div id="p-training" class="figure sm">—</div></div>
+      </section>
+      <section class="card">
+        <div class="label">Activity</div>
+        <ol id="p-log" class="list log"><li class="empty">Nothing yet.</li></ol>
+      </section>
+      <details class="card diag">
+        <summary class="label">Diagnostics <span id="m-spend" class="hint">—</span></summary>
         <dl>
           <dt>Version</dt><dd id="d-version">—</dd>
           <dt>Brain</dt><dd id="d-model">—</dd>
@@ -78,20 +83,23 @@
           <dt>Tokens in / out</dt><dd id="m-tokens">—</dd>
           <dt>Cached</dt><dd id="m-cache">—</dd>
         </dl>
-        <button id="flight-copy" class="chip" style="margin-top:10px;width:100%">Copy flight report</button>
+        <button id="flight-copy" class="chip wide">Copy flight report</button>
       </details>
     </aside>
 
     <footer>
       <button id="wake-toggle" class="chip" aria-pressed="false">Mic off</button>
-      <button id="notify-btn" class="chip warn" hidden>Turn on reminders</button>
-      <button id="cal-btn" class="chip warn" hidden>Connect calendar</button>
-      <button id="money-btn" class="chip warn" hidden>Connect bank</button>
-      <button id="mail-btn" class="chip warn" hidden>Update Google script</button>
-      <button id="hear-btn" class="chip warn" hidden>Upgrade hearing</button>
       <form id="type-form" autocomplete="off">
-        <input id="type-input" placeholder="Speak, or type here…" maxlength="500">
+        <input id="type-input" placeholder="Say “Jarvis”, or type…" maxlength="500">
       </form>
+      <button id="setup-pill" class="chip warn" hidden aria-expanded="false"></button>
+      <div class="setup" id="setup-menu" hidden>
+        <button id="notify-btn" class="chip warn" hidden>Turn on reminders</button>
+        <button id="cal-btn" class="chip warn" hidden>Connect calendar</button>
+        <button id="money-btn" class="chip warn" hidden>Connect bank</button>
+        <button id="mail-btn" class="chip warn" hidden>Update Google script</button>
+        <button id="hear-btn" class="chip warn" hidden>Upgrade hearing</button>
+      </div>
     </footer>
   </div>
 
@@ -161,7 +169,7 @@
   <div id="boot" role="button" tabindex="0">
     <div class="boot-inner">
       <div class="boot-ring"></div>
-      <div class="boot-title">J.A.R.V.I.S.</div>
+      <div class="boot-title">JARVIS</div>
       <div id="boot-mark" class="boot-mark"></div>
       <div class="boot-sub">Tap to wake</div>
     </div>
