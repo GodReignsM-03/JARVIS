@@ -43,6 +43,14 @@ async def security_headers(request: Request, call_next):
     return resp
 
 
+def _money_status():
+    try:
+        from . import money
+        return money.status() if money.connected() else None
+    except Exception as e:
+        return {"error": f"{type(e).__name__}"}
+
+
 @app.get("/api/health")
 async def health():
     return {
@@ -57,7 +65,7 @@ async def health():
         "server": _server_info,
         "fast": config.FAST,
         "notification_devices": push.count(),
-        "safe_mode": brain._safe_mode, "web_search": brain._web_ok,
+        "safe_mode": brain._safe_mode, "web_search": brain._web_ok, "money": _money_status(),
         "last_error": brain.last_error,
         "backup": backup.status(),
     }

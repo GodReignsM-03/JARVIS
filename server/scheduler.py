@@ -50,7 +50,8 @@ async def run_forever() -> None:
         try:
             from . import money
             if money.connected():
-                if time.time() - float(db.get_setting("money_last_fetch") or 0) > money.AUTO_EVERY_S:
+                hour = datetime.now(proactive.tools.tz()).hour
+                if 5 <= hour < 22 and time.time() - float(db.get_setting("money_last_fetch") or 0) > money.AUTO_EVERY_S:
                     await asyncio.to_thread(money.refresh, True)
                 now = datetime.now(proactive.tools.tz())
                 if not proactive.quiet(now):

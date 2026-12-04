@@ -164,6 +164,7 @@ const RECEIPT = {
   bill_set: (r) => "Bill saved: " + r.name + ", $" + r.amount + " on day " + r.day,
   bill_remove: (r) => "Bill removed: " + r.removed,
   money_account_spendable: (r) => r.account + (r.counts_as_spendable ? ": counts as spendable" : ": not counted as spendable"),
+  money_refresh: (r) => r.refreshed ? `Bank checked: ${r.new_transactions} new` : "Bank: " + r.why,
   set_low_balance: (r) => "Low-balance alert: under $" + r.alert_below,
   gmail_cleanup: (r) => `Email: ${r.op === "trash" ? "trashed" : r.op === "archive" ? "archived" : "marked read"} ${r.count}`,
   gmail_draft_reply: (r) => `Draft saved: reply to ${r.to}`,
@@ -214,7 +215,8 @@ async function refreshPanels() {
     money.classList.toggle("quiet", !d.money_connected || !d.money);
     money.innerHTML = !d.money_connected ? "Not connected" : !d.money ? "—"
       : "$" + Math.round(d.money.spendable).toLocaleString() + "<small>spendable" + (d.money.bills_soon.length
-        ? " · " + esc(d.money.bills_soon[0].name) + " due " + esc(d.money.bills_soon[0].due.split(" ")[0]) : "") + "</small>";
+        ? " · " + esc(d.money.bills_soon[0].name) + " due " + esc(d.money.bills_soon[0].due.split(" ")[0]) : "")
+        + (d.money.problem ? " · ⚠ bank needs attention" : d.money.as_of ? " · bank data " + esc(d.money.as_of) : "") + "</small>";
     $("mail-btn").hidden = !d.calendar_connected || (!!d.gmail_ready && !!d.gscript_current);
     const mail = $("p-mail");
     mail.classList.toggle("quiet", !d.gmail_ready || !d.mail);

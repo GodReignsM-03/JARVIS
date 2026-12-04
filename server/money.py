@@ -16,9 +16,9 @@ from datetime import datetime, timedelta, timezone
 from . import config, db
 
 UA = {"User-Agent": "Jarvis/1.0 (personal assistant)", "Accept": "application/json"}
-MAX_FETCHES_PER_DAY = 16   # SimpleFIN allows about 24 a day per connection; stay well under
-AUTO_EVERY_S = 4 * 3600    # background refresh (banks only update it about once a day anyway)
-MANUAL_MIN_GAP_S = 30 * 60
+MAX_FETCHES_PER_DAY = 20   # SimpleFIN allows about 24 a day per connection; stay well under
+AUTO_EVERY_S = 2 * 3600    # background refresh, 5 AM-10 PM (about 9 a day, well under the daily allowance)
+MANUAL_MIN_GAP_S = 10 * 60  # "refresh my bank" can ask again after 10 minutes
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS money_accounts (id TEXT PRIMARY KEY, org TEXT, name TEXT, currency TEXT,
@@ -120,7 +120,7 @@ def _num(v) -> float | None:
         return None
 
 
-def refresh(force: bool = False, days: int = 35) -> dict:
+def refresh(force: bool = False, days: int = 35, min_gap: int = AUTO_EVERY_S) -> dict:
     """Download balances and recent transactions. Limited so we never hit SimpleFIN's daily allowance."""
     url = os.environ.get("SIMPLEFIN_URL")
     if not url:
@@ -128,7 +128,7 @@ def refresh(force: bool = False, days: int = 35) -> dict:
     today = datetime.now(_tz()).strftime("%Y-%m-%d")
     count = int(db.get_setting(f"money_fetches_{today}") or 0)
     last = float(db.get_setting("money_last_fetch") or 0)
-    if count >= MAX_FETCHES_PER_DAY or (not force and time.time() - last < MANUAL_MIN_GAP_S):
+    if count >= MAX_FETCHES_PER_DAY or (not force and time.time() - last < min_gap):
         return {"ok": True, "skipped": True}
     db.set_setting(f"money_fetches_{today}", str(count + 1))
     db.set_setting("money_last_fetch", str(time.time()))
@@ -357,6 +357,45 @@ def money_account_spendable(account: str, spendable: bool) -> dict:
     return {"ok": True, "account": f"{a['org']} {a['name']}", "counts_as_spendable": spendable}
 
 
+def money_refresh() -> dict:
+    """Ask SimpleFIN for the latest now (his 'refresh my bank'). Reports what's new and how fresh each bank's data is:
+    SimpleFIN can only pass on what the bank has sent it, and banks usually send once or twice a day."""
+    if not connected():
+        return _not_connected()
+    with db.conn() as c:
+        before = {r["id"] for r in c.execute("SELECT id FROM money_tx")}
+    r = refresh(min_gap=MANUAL_MIN_GAP_S)
+    if not r.get("ok"):
+        return r
+    if r.get("skipped"):
+        last = float(db.get_setting("money_last_fetch") or 0)
+        mins = int((time.time() - last) / 60)
+        return {"ok": True, "refreshed": False,
+                "why": f"Checked {mins} minutes ago; today's limit of {MAX_FETCHES_PER_DAY} checks is reached"
+                       if mins >= MANUAL_MIN_GAP_S / 60 else f"Already checked {mins} minutes ago",
+                "accounts": [{"bank": a["org"], "name": a["name"], "bank_data_as_of": _age(a)} for a in accounts()]}
+    with db.conn() as c:
+        ids = {x["id"] for x in c.execute("SELECT id FROM money_tx")}
+    fresh = len(ids - before)
+    return {"ok": True, "refreshed": True, "new_transactions": fresh,
+            "accounts": [{"bank": a["org"], "name": a["name"], "available": a["available"], "balance": a["balance"],
+                          "bank_data_as_of": _age(a)} for a in accounts()],
+            "bank_messages": r.get("bank_notes") or None,
+            "note": "If something he expects isn't here yet, the bank hasn't sent it to SimpleFIN; banks usually update "
+                    "it once or twice a day. Say how old each bank's data is."}
+
+
+def status() -> dict:
+    """For the health check: when we last asked SimpleFIN, how many times today, and any problem it reported."""
+    from datetime import datetime as _dt
+    last = float(db.get_setting("money_last_fetch") or 0)
+    today = _dt.now(_tz()).strftime("%Y-%m-%d")
+    return {"connected": connected(), "last_check_min_ago": int((time.time() - last) / 60) if last else None,
+            "checks_today": int(db.get_setting(f"money_fetches_{today}") or 0),
+            "problem": db.get_setting("money_last_error") or None,
+            "bank_data": [{"bank": a["org"], "as_of": _age(a)} for a in accounts()]}
+
+
 def set_low_balance(amount: float) -> dict:
     db.set_setting("money_low", f"{max(0.0, amount):.2f}")
     return {"ok": True, "alert_below": round(max(0.0, amount), 2)}
@@ -389,6 +428,10 @@ TOOLS = [
      "description": "Change whether an account counts as spendable money (investments and retirement don't by default; "
                     "savings he won't touch can be excluded). account = words from the bank or account name.",
      "input_schema": _obj({"account": {"type": "string"}, "spendable": {"type": "boolean"}}, ["account", "spendable"])},
+    {"name": "money_refresh", "strict": True,
+     "description": "Check the bank right now ('refresh my bank', 'did my paycheck land yet?'). Says what's new and how "
+                    "old each bank's data is.",
+     "input_schema": _obj({}, [])},
     {"name": "set_low_balance", "strict": True,
      "description": "Change the low-balance alert (phone alert when spendable money drops below this; default $100).",
      "input_schema": _obj({"amount": {"type": "number"}}, ["amount"])},
@@ -421,9 +464,10 @@ def dashboard() -> dict | None:
     if not connected():
         return None
     acc = accounts()
+    newest = max(acc, key=lambda a: a["balance_date"] or 0) if acc else None
     return {"spendable": round(sum(_spendable(a) for a in acc), 2), "accounts": len(acc),
-            "bills_soon": bills_due(within_days=7)}
-
+            "bills_soon": bills_due(within_days=7), "as_of": _age(newest) if newest else None,
+            "problem": db.get_setting("money_last_error") or None}
 
 def alerts() -> list[str]:
     """Low money and bills due in 3 days, each at most once a day. Built from numbers only (no AI, can't invent)."""
