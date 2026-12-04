@@ -225,8 +225,9 @@ async def run_job(job: dict) -> None:
             c.execute("UPDATE jobs SET status='done', title=?, summary=?, body=?, cost_usd=?, finished_utc=? WHERE id=?",
                       (title, summary, body, round(cost, 4), db.now_utc(), jid))
         db.log("job done", f"#{jid} {title} (${cost:.2f})")
-        from . import push
+        from . import push, vault
         push.send("Jarvis", f"Your report is ready, sir: {title}")
+        vault._later_sync()  # into outputs/ within a minute
     except Exception as e:
         with db.conn() as c:
             c.execute("UPDATE jobs SET status='failed', error=?, finished_utc=? WHERE id=?", (f"{type(e).__name__}: {e}"[:300], db.now_utc(), jid))

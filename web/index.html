@@ -107,6 +107,7 @@
         <button id="notify-btn" class="chip warn" hidden>Turn on reminders</button>
         <button id="cal-btn" class="chip warn" hidden>Connect calendar</button>
         <button id="money-btn" class="chip warn" hidden>Connect bank</button>
+        <button id="vault-btn" class="chip warn" hidden>Connect second brain</button>
         <button id="mail-btn" class="chip warn" hidden>Update Google script</button>
         <button id="hear-btn" class="chip warn" hidden>Upgrade hearing</button>
       </div>
@@ -141,6 +142,25 @@
       </ol>
       <div id="cal-msg" class="sub"></div>
       <button id="cal-close" class="chip">Close</button>
+    </div>
+  </div>
+
+  <div id="vault-setup" class="modal" hidden>
+    <div class="modal-box">
+      <h2>Connect your second brain (Obsidian vault)</h2>
+      <ol class="steps">
+        <li><a class="chip" href="https://github.com/new" target="_blank" rel="noopener">1 · Create a private GitHub repo</a>
+          Name it <b>jarvis-vault</b>, choose <b>Private</b>, leave everything else unticked, click <b>Create repository</b>.</li>
+        <li><button id="vault-copy" class="chip">2 · Copy Jarvis's key</button> <span id="vault-copied" class="sub"></span><br>
+          In the repo: <b>Settings → Deploy keys → Add deploy key</b>. Title <b>Jarvis</b>, paste the key,
+          tick <b>Allow write access</b>, click <b>Add key</b>.</li>
+        <li>3 · On the repo's main page, click the green <b>Code</b> button → <b>SSH</b> → copy the address, paste it here:
+          <input id="vault-repo" placeholder="git@github.com:YourName/jarvis-vault.git" autocomplete="off">
+          <button id="vault-connect" class="chip">Connect</button></li>
+      </ol>
+      <div class="sub">The key only works for this one repo. Your vault stays private on your GitHub.</div>
+      <div id="vault-msg" class="sub"></div>
+      <button id="vault-close" class="chip">Close</button>
     </div>
   </div>
 

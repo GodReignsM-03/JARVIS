@@ -216,6 +216,7 @@ async function refreshPanels() {
     }
     $("cal-btn").hidden = !!d.calendar_connected;
     $("money-btn").hidden = !!d.money_connected;
+    $("vault-btn").hidden = d.vault_connected !== false;
     const money = $("p-money");
     money.classList.toggle("quiet", !d.money_connected || !d.money);
     money.innerHTML = !d.money_connected ? "Not connected" : !d.money ? "—"
@@ -324,6 +325,29 @@ $("cal-connect").addEventListener("click", async () => {
   new MutationObserver(update).observe(menu, { subtree: true, attributes: true, attributeFilter: ["hidden"], childList: true, characterData: true });
   update();
 })();
+
+// ---------- Second brain (vault) ----------
+$("vault-btn").addEventListener("click", () => { $("vault-setup").hidden = false; });
+$("vault-close").addEventListener("click", () => { $("vault-setup").hidden = true; });
+$("vault-copy").addEventListener("click", async () => {
+  try {
+    const r = await (await fetch("/api/vault/key")).json();
+    await navigator.clipboard.writeText(r.key);
+    $("vault-copied").textContent = "Copied.";
+  } catch (e) { $("vault-copied").textContent = "Couldn't copy: " + e.message; }
+});
+$("vault-connect").addEventListener("click", async () => {
+  $("vault-msg").textContent = "Building your vault and sending it to GitHub (up to a minute)…";
+  try {
+    const r = await (await fetch("/api/vault/connect", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repo: $("vault-repo").value }) })).json();
+    if (r.ok) {
+      $("vault-msg").textContent = "Connected: " + r.files + " pages written to your vault.";
+      say("Your second brain is live, sir.");
+      setTimeout(() => { $("vault-setup").hidden = true; refreshPanels(); }, 2500);
+    } else $("vault-msg").textContent = "Not connected: " + r.error;
+  } catch (e) { $("vault-msg").textContent = "Not connected: " + e.message; }
+});
 
 // ---------- Reports (background jobs) ----------
 $("p-reports").addEventListener("click", async (e) => {

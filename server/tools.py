@@ -315,6 +315,11 @@ from . import fitness  # noqa: E402
 TOOLS += fitness.TOOLS
 HANDLERS.update(fitness.HANDLERS)
 
+# MK XIII: the second brain (Obsidian vault)
+from . import vault as _vault  # noqa: E402
+TOOLS += _vault.TOOLS
+HANDLERS.update(_vault.HANDLERS)
+
 # MK XII-b: background jobs and reports
 from . import jobs as _jobs  # noqa: E402
 TOOLS += _jobs.TOOLS
@@ -382,6 +387,9 @@ def context_parts() -> tuple[str, str]:
     pr = weekly.current_priorities()
     stable.append("This week's priorities: " + ("; ".join(pr) if pr else "not set yet (set them in the weekly check-in)"))
     stable += rituals.standing_lines()
+    me = _vault.about_me()
+    if me:
+        stable.append("His own 'About me' page from his vault:\n" + me)
     if mem:
         stable.append("Things you remember about the owner (id: fact): " + "; ".join(f"{m['id']}: {m['fact']}" for m in mem))
 

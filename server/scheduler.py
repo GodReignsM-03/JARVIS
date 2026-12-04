@@ -69,6 +69,11 @@ async def run_forever() -> None:
         except Exception as e:
             print(f"[routines] {type(e).__name__}: {e}", flush=True)
         try:
+            from . import vault
+            await asyncio.to_thread(vault.tick)
+        except Exception as e:
+            print(f"[vault] {type(e).__name__}: {e}", flush=True)
+        try:
             await asyncio.to_thread(proactive.run_due)
         except Exception as e:
             print(f"[proactive] {type(e).__name__}: {e}", flush=True)

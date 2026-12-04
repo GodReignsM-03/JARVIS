@@ -46,8 +46,29 @@ def _custom() -> list[dict]:
              "body": r["body"], "custom": True} for r in rows]
 
 
+def _vault_skills() -> list[dict]:
+    """Skills he (or Claude Code) wrote as pages in the vault's system/skills folder: a 'Triggers:' line, then steps.
+    Pages Jarvis generated there are copies of the built-ins and are skipped."""
+    from . import vault
+    d = vault.VAULT / "system" / "skills"
+    out = []
+    if not d.exists():
+        return out
+    for p in d.glob("*.md"):
+        t = p.read_text(encoding="utf-8", errors="ignore")
+        if vault.GEN in t:
+            continue
+        m = re.search(r"^triggers:\s*(.+)$", t, re.I | re.M)
+        if not m:
+            continue
+        trig = [x.strip().lower() for x in re.split(r"[|,]", m.group(1)) if x.strip()]
+        body = (t[:m.start()] + t[m.end():]).strip()
+        out.append({"name": p.stem, "triggers": trig, "body": body[:3000], "custom": True})
+    return out
+
+
 def all_skills() -> list[dict]:
-    return _custom() + _builtin()
+    return _custom() + _vault_skills() + _builtin()
 
 
 def _score(sk: dict, text: str) -> int:

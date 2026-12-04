@@ -43,6 +43,19 @@ async def security_headers(request: Request, call_next):
     return resp
 
 
+def _vault_connected() -> bool:
+    from . import vault
+    return vault.connected()
+
+
+def _vault_status():
+    try:
+        from . import vault
+        return vault.status()
+    except Exception as e:
+        return {"error": type(e).__name__}
+
+
 def _money_status():
     try:
         from . import money
@@ -65,7 +78,7 @@ async def health():
         "server": _server_info,
         "fast": config.FAST,
         "notification_devices": push.count(),
-        "safe_mode": brain._safe_mode, "web_search": brain._web_ok, "money": _money_status(),
+        "safe_mode": brain._safe_mode, "web_search": brain._web_ok, "money": _money_status(), "vault": _vault_status(),
         "last_error": brain.last_error,
         "backup": backup.status(),
     }
@@ -98,7 +111,7 @@ async def dashboard():
                 "priorities": weekly.current_priorities(),
                 "gmail_ready": gmail.ready(), "gscript_current": gmail.script_current(), "mail": gmail.counts(),
                 "money": money.dashboard(), "money_connected": money.connected(), "routine": rituals.dashboard(),
-                "reports": jobs.dashboard()}
+                "reports": jobs.dashboard(), "vault_connected": _vault_connected()}
     return await asyncio.to_thread(build)
 
 
@@ -106,6 +119,19 @@ async def dashboard():
 async def calendar_script():
     from . import gcal
     return Response(gcal.script_text(), media_type="text/plain")
+
+
+@app.get("/api/vault/key")
+async def vault_key():
+    """The vault's public deploy key (safe to show: it only lets this server write to the one repo it's added to)."""
+    from . import vault
+    return {"key": await asyncio.to_thread(vault.public_key), "connected": vault.connected()}
+
+
+@app.post("/api/vault/connect")
+async def vault_connect(body: dict):
+    from . import vault
+    return await asyncio.to_thread(vault.connect, str(body.get("repo", "")))
 
 
 @app.get("/api/report/{rid}")
