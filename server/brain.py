@@ -262,6 +262,17 @@ def _api_messages(history: list[dict]) -> list[dict]:
     return msgs
 
 
+def _instant_pieces(answer: str) -> list[str]:
+    """Break at the first comma that leaves a natural phrase on both sides ('..., sir,' | 'about 2.2 liters to go.')."""
+    i = answer.find(", ")
+    while i != -1:
+        left, right = answer[:i + 1], answer[i + 2:]
+        if len(left) >= 18 and len(right) >= 15 and not right.lower().startswith("sir"):
+            return [left] + _cap(right)
+        i = answer.find(", ", i + 2)
+    return _cap(answer)
+
+
 async def _instant(text: str, answer: str) -> AsyncIterator[dict]:
     """Tier 1: speak the answer and add the exchange to the shared conversation so Opus sees it later."""
     started = time.monotonic()
@@ -276,7 +287,8 @@ async def _instant(text: str, answer: str) -> AsyncIterator[dict]:
             {"role": "assistant", "content": [{"type": "text", "text": answer}]}]
     _history[OWNER].extend(turn)
     _save(turn)
-    for piece in _cap(answer):
+    # Speak a short first piece so the voice starts in a moment while the rest is still being made.
+    for piece in _instant_pieces(answer):
         yield {"type": "sentence", "text": piece}
     yield {"type": "done", "fast": False, "month_usd": round(spend.month_to_date(), 2), "first_sentence_s": 0,
            "total_s": round(time.monotonic() - started, 3),
