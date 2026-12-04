@@ -92,7 +92,7 @@ async def dashboard():
         act = [a for a in tools.recent_activity(72)["activity"] if a["action"] not in hidden][:8]
         from . import fitness, gcal, gmail, money, rituals, weekly
         return {"reminders": rem, "overdue": overdue, "water": tools.water_status(), "activity": act,
-                "month_usd": round(spend.month_to_date(), 2), "calendar_connected": gcal.connected(),
+                "month_usd": round(spend.month_to_date(), 2), "cap_usd": spend.CAP, "calendar_connected": gcal.connected(),
                 "calendar_today": gcal.today_events(), "fuel": fitness.nutrition_today(),
                 "training": fitness.training_card(),
                 "priorities": weekly.current_priorities(),
@@ -245,7 +245,16 @@ async def static(path: str):
 
 @app.on_event("startup")
 async def warm_up():
+    # A new version: take a full backup before it touches anything (on top of the nightly ones).
+    try:
+        if db.get_setting("last_started_version") != config.VERSION:
+            from . import backup
+            await asyncio.to_thread(backup.run_backup)
+            db.log("backup before update", config.VERSION)
+    except Exception as e:
+        print(f"[backup] before-update backup failed: {type(e).__name__}: {e}", flush=True)
     db.init()
+    db.set_setting("last_started_version", config.VERSION)
     asyncio.create_task(scheduler.run_forever())  # fires reminders 24/7, app open or not
     await brain.warm_up()
     # Load the voice and pre-render the greeting so the first words are instant.

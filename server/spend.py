@@ -10,7 +10,7 @@ from . import config
 # Claude Opus 5.5 list prices, USD per million tokens. Fast mode is 2x.
 PRICE = {"input": 4.00, "output": 20.00, "cache_read": 0.20, "cache_write": 5.00}
 FAST_MULTIPLIER = 2.0
-CAP = float(os.environ.get("JARVIS_MONTHLY_CAP", "30"))
+CAP = float(os.environ.get("JARVIS_MONTHLY_CAP", "50"))  # owner raised it to $50 (Dec 2026)
 FAST_UNTIL = 0.80  # stop using fast mode at 80% of the cap
 
 _FILE = config.ROOT / "data" / "spend.json"

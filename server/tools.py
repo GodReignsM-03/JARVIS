@@ -315,6 +315,11 @@ from . import fitness  # noqa: E402
 TOOLS += fitness.TOOLS
 HANDLERS.update(fitness.HANDLERS)
 
+# MK XII: skills he can make by voice
+from . import skills as _skills  # noqa: E402
+TOOLS += _skills.TOOLS
+HANDLERS.update(_skills.HANDLERS)
+
 # MK XI: Daily routines (morning, evening, grooming...) and today's one thing
 from . import rituals  # noqa: E402
 TOOLS += rituals.TOOLS

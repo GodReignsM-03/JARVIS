@@ -241,7 +241,7 @@ async function refreshPanels() {
     $("p-water").textContent = (w.today_ml / 1000).toFixed(1) + " L";
     $("r-water").style.setProperty("--p", Math.min(100, (100 * w.today_ml) / w.goal_ml));
     $("s-next").textContent = d.reminders.length > 1 ? d.reminders.length + " upcoming" : "";
-    $("m-spend").textContent = "Brain $" + d.month_usd.toFixed(2) + " this month";
+    $("m-spend").textContent = "AI $" + d.month_usd.toFixed(2) + " of $" + (d.cap_usd || 50);
   } catch (_) {}
 }
 function tickClock() {
@@ -494,8 +494,8 @@ async function ask(text, heardAt) {
           $("m-cache").textContent = ev.usage.cache_read + " read · " + (ev.usage.cache_write || 0) + " written";
           const u = ev.usage;
           rec("cost", { usd: (u.cost_usd ?? 0).toFixed(4), steps: u.steps || 1, fresh_in: u.input, cache_read: u.cache_read,
-                        cache_write: u.cache_write || 0, out: u.output, standing: u.standing || "" });
-          $("m-spend").textContent = "Brain $" + ev.month_usd.toFixed(2) + " this month" + (ev.fast ? " · fast" : "");
+                        cache_write: u.cache_write || 0, out: u.output, standing: u.standing || "", tier: u.tier || "", skills: u.skills || "" });
+          $("m-spend").textContent = "AI $" + ev.month_usd.toFixed(2) + " this month" + (ev.fast ? " · fast" : "");
           refreshPanels();
         }
       }
