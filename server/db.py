@@ -50,8 +50,9 @@ def conn():
 def init() -> None:
     with conn() as c:
         c.executescript(SCHEMA)
-    from . import fitness, migrations, money, rituals, skills
+    from . import fitness, jobs, migrations, money, rituals, skills
     skills.init()
+    jobs.init()
     fitness.init()
     money.init()
     rituals.init()

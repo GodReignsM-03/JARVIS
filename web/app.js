@@ -156,6 +156,7 @@ const RECEIPT = {
   calendar_add: (r) => `Added to calendar: ${r.title}, ${r.when}`,
   calendar_move: (r) => `Moved: ${r.title}, ${r.when}`,
   calendar_delete: (r) => `Deleted from calendar: ${r.title}`,
+  start_job: (r) => "Working on it in the background",
   routine_check: (r) => r.checked.map((x) => x.split(": ").pop()).join(" · ") + (r.water_logged_ml ? ` (+${r.water_logged_ml} ml water)` : ""),
   routine_plan_set: (r) => `Routine saved: ${r.routine} · ${r.items} items`,
   routine_plan_remove: (r) => `Routine stopped: ${r.removed}`,
@@ -198,6 +199,10 @@ async function refreshPanels() {
     if (d.calendar_connected) {
       fill("p-calendar", d.calendar_today, (e) => `<b>${esc(e.when.includes("all day") ? "All day" : e.when.split(", ").pop().split(" to ")[0])}</b><span>${esc(e.title)}</span>`, "Nothing today.");
     }
+    const reps = d.reports || [];
+    $("c-reports").hidden = !reps.length;
+    $("p-reports").innerHTML = reps.map((r) => `<li data-id="${r.id}"><b class="${r.status === "done" ? (r.new ? "new" : "") : "work"}">`
+      + (r.status === "done" ? (r.new ? "New" : "Ready") : r.status === "failed" ? "Failed" : "Working") + `</b><span>${esc(r.title)}</span></li>`).join("");
     const rt = d.routine;
     $("c-routine").hidden = !rt;
     if (rt) {
@@ -319,6 +324,22 @@ $("cal-connect").addEventListener("click", async () => {
   new MutationObserver(update).observe(menu, { subtree: true, attributes: true, attributeFilter: ["hidden"], childList: true, characterData: true });
   update();
 })();
+
+// ---------- Reports (background jobs) ----------
+$("p-reports").addEventListener("click", async (e) => {
+  const li = e.target.closest("li[data-id]");
+  if (!li) return;
+  try {
+    const r = await (await fetch("/api/report/" + li.dataset.id)).json();
+    $("rv-title").textContent = r.title || r.request || "Report";
+    $("rv-summary").textContent = r.status === "done" ? (r.summary || "") : "Still working on it, sir.";
+    // plain text with headings: safe (escaped), readable on a phone
+    $("rv-body").innerHTML = esc(r.body || "").replace(/^#{1,3} (.+)$/gm, "<h3>$1</h3>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+    $("report-view").hidden = false;
+    refreshPanels();
+  } catch (_) {}
+});
+$("rv-close").addEventListener("click", () => { $("report-view").hidden = true; });
 
 // ---------- Bank (SimpleFIN, read-only) ----------
 $("money-btn").addEventListener("click", () => { $("money-setup").hidden = false; });

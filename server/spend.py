@@ -43,6 +43,16 @@ def record(usage, fast: bool) -> float:
         return d["usd"]
 
 
+def record_extra(usd: float) -> float:
+    """Charges that aren't tokens (web searches at $0.01 each)."""
+    with _lock:
+        d = _load()
+        d["usd"] = round(d["usd"] + usd, 6)
+        _FILE.parent.mkdir(exist_ok=True)
+        _FILE.write_text(json.dumps(d))
+        return d["usd"]
+
+
 def month_to_date() -> float:
     return _load()["usd"]
 

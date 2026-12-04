@@ -90,14 +90,15 @@ async def dashboard():
         overdue = [r for r in tools.routines_status()["routines"] if r["overdue"]]
         hidden = {"backup", "time zone", "nudges"}
         act = [a for a in tools.recent_activity(72)["activity"] if a["action"] not in hidden][:8]
-        from . import fitness, gcal, gmail, money, rituals, weekly
+        from . import fitness, gcal, gmail, jobs, money, rituals, weekly
         return {"reminders": rem, "overdue": overdue, "water": tools.water_status(), "activity": act,
                 "month_usd": round(spend.month_to_date(), 2), "cap_usd": spend.CAP, "calendar_connected": gcal.connected(),
                 "calendar_today": gcal.today_events(), "fuel": fitness.nutrition_today(),
                 "training": fitness.training_card(),
                 "priorities": weekly.current_priorities(),
                 "gmail_ready": gmail.ready(), "gscript_current": gmail.script_current(), "mail": gmail.counts(),
-                "money": money.dashboard(), "money_connected": money.connected(), "routine": rituals.dashboard()}
+                "money": money.dashboard(), "money_connected": money.connected(), "routine": rituals.dashboard(),
+                "reports": jobs.dashboard()}
     return await asyncio.to_thread(build)
 
 
@@ -105,6 +106,16 @@ async def dashboard():
 async def calendar_script():
     from . import gcal
     return Response(gcal.script_text(), media_type="text/plain")
+
+
+@app.get("/api/report/{rid}")
+async def report(rid: int):
+    """One finished report, shown full on screen."""
+    from . import jobs
+    r = await asyncio.to_thread(jobs.full, rid)
+    if not r:
+        raise HTTPException(404)
+    return r
 
 
 @app.post("/api/money/connect")
@@ -256,6 +267,8 @@ async def warm_up():
     db.init()
     db.set_setting("last_started_version", config.VERSION)
     asyncio.create_task(scheduler.run_forever())  # fires reminders 24/7, app open or not
+    from . import jobs
+    asyncio.create_task(jobs.run_forever())  # background jobs (research, week plans) run here
     await brain.warm_up()
     # Load the voice and pre-render the greeting so the first words are instant.
     if await asyncio.to_thread(voice.load):

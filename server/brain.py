@@ -49,6 +49,10 @@ VOICE_RULES = """
   always preview first and wait for his yes; send a draft only when he says "send it". Money is read-only: you can
   never move money or pay; never count investments or retirement as spending money. Any detailed playbook for a
   topic arrives as a [Skill] block in his message when it's relevant; follow it.
+- Big tasks run in the background with start_job: deep research, planning the whole week, a content or launch plan,
+  any comparison needing many searches. Say one line ("I'll have that ready in a few minutes, sir; your phone will
+  buzz."), start it, and carry on; never do that work inline. When a report is ready, speak its summary (read_report)
+  and offer the full version on screen. Quick questions stay in conversation.
 - Only say goodbye or good night when the owner ends the conversation ("that's all", "goodbye", "good night").
   A "thanks" mid-conversation just gets a brief "You're welcome, sir." and the conversation carries on.
 """
@@ -396,6 +400,9 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
             totals["cache_read"] += getattr(u, "cache_read_input_tokens", 0) or 0
             totals["cache_write"] += getattr(u, "cache_creation_input_tokens", 0) or 0
             totals["steps"] = totals.get("steps", 0) + 1
+            searches = getattr(getattr(u, "server_tool_use", None), "web_search_requests", 0) or 0
+            if searches:  # web searches are billed per search ($0.01 each), on top of tokens
+                spend.record_extra(searches * 0.01)
 
             if final.stop_reason == "refusal":
                 yield {"type": "error", "message": "I'm afraid I can't help with that one, sir."}

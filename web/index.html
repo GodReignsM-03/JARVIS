@@ -70,6 +70,10 @@
         <div><div class="label">Inbox</div><div id="p-mail" class="figure sm">—</div></div>
         <div><div class="label">Training</div><div id="p-training" class="figure sm">—</div></div>
       </section>
+      <section class="card" id="c-reports" hidden>
+        <div class="label">Reports</div>
+        <ol id="p-reports" class="list reports"></ol>
+      </section>
       <section class="card">
         <div class="label">Activity</div>
         <ol id="p-log" class="list log"><li class="empty">Nothing yet.</li></ol>
@@ -137,6 +141,15 @@
       </ol>
       <div id="cal-msg" class="sub"></div>
       <button id="cal-close" class="chip">Close</button>
+    </div>
+  </div>
+
+  <div id="report-view" class="modal" hidden>
+    <div class="modal-box report-box">
+      <h2 id="rv-title">Report</h2>
+      <div id="rv-summary" class="sub"></div>
+      <div id="rv-body" class="report-body"></div>
+      <button id="rv-close" class="chip">Close</button>
     </div>
   </div>
 

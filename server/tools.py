@@ -315,6 +315,11 @@ from . import fitness  # noqa: E402
 TOOLS += fitness.TOOLS
 HANDLERS.update(fitness.HANDLERS)
 
+# MK XII-b: background jobs and reports
+from . import jobs as _jobs  # noqa: E402
+TOOLS += _jobs.TOOLS
+HANDLERS.update(_jobs.HANDLERS)
+
 # MK XII: skills he can make by voice
 from . import skills as _skills  # noqa: E402
 TOOLS += _skills.TOOLS
@@ -388,6 +393,9 @@ def context_parts() -> tuple[str, str]:
     w = water_status()
     lines.append(f"Water today: {w['today_ml']} of {w['goal_ml']} ml.")
     lines += fitness.context_lines()
+    jl = _jobs.context_line()
+    if jl:
+        lines.append(jl)
     rl = rituals.context_line()
     if rl:
         lines.append(rl)
