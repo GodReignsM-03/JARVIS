@@ -79,12 +79,13 @@ TOOLS = [
      "description": "Remove a remembered fact by its id (when the owner says it's wrong or to forget it).",
      "input_schema": _obj({"id": {"type": "integer"}}, ["id"])},
     {"name": "save_note", "strict": True,
-     "description": "Save an idea or note ('save this idea for Cross Spur', 'note to self').",
+     "description": "Old quick-notes list (before the vault). Use vault_note instead when his vault is connected.",
      "input_schema": _obj({"text": {"type": "string"},
                            "tag": {"type": "string", "description": "e.g. cross-spur, church, personal, fitness"}},
                           ["text", "tag"])},
     {"name": "search_notes", "strict": True,
-     "description": "Find saved notes/ideas by words or tag. Empty query lists the most recent.",
+     "description": "Search the old quick-notes list (before the vault). For his journal, daily notes, ideas and "
+                    "anything he wrote, use vault_read / vault_search first.",
      "input_schema": _obj({"query": {"type": "string"}}, ["query"])},
     {"name": "set_nudges", "strict": True,
      "description": "Turn Jarvis's own nudges on or off: morning summary (6:30 AM if not opened yet), water checks, "

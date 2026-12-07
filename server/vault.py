@@ -353,6 +353,12 @@ def vault_search(query: str, max_results: int) -> dict:
 
 
 def vault_read(page: str) -> dict:
+    words = page.strip().lower()
+    if words in ("today", "yesterday") or words.startswith(("daily-notes/today", "daily-notes/yesterday")):
+        d = datetime.now(_tz()) - timedelta(days=1 if "yesterday" in words else 0)
+        page = f"daily-notes/{d.strftime('%Y-%m-%d')}.md"
+        if connected():  # fetch his latest edits first, so a note he just wrote is there
+            sync()
     p = _safe(page if page.endswith(".md") else page + ".md")
     if not p or not p.exists():
         return {"ok": False, "error": f"No page {page}. Use vault_search to find it."}
@@ -391,7 +397,10 @@ TOOLS = [
      "description": "Search his second brain (Obsidian vault): daily notes, reports, projects, wiki, his own notes. "
                     "For 'what did I decide about…', 'how was my November', 'what's in my Cross Spur notes'.",
      "input_schema": _obj({"query": {"type": "string"}, "max_results": {"type": "integer"}}, ["query", "max_results"])},
-    {"name": "vault_read", "strict": True, "description": "Read one vault page (path from vault_search, e.g. 'daily-notes/2026-12-03.md').",
+    {"name": "vault_read", "strict": True,
+     "description": "Read one vault page (path from vault_search, e.g. 'daily-notes/2026-12-03.md'). page='today' or "
+                    "'yesterday' opens that day's note, pulling his latest edits first. His journal is the 'My notes' "
+                    "section at the bottom of each daily note.",
      "input_schema": _obj({"page": {"type": "string"}}, ["page"])},
     {"name": "vault_note", "strict": True,
      "description": "Write something into his vault: 'note this', 'add to my Cross Spur notes', an idea, a decision. "
