@@ -158,6 +158,7 @@
       <div class="cmd-center">
         <div class="core-slot" id="core-slot"></div>
         <div class="cmd-voice" id="v2-voice-home"></div>
+        <button class="enter-core" id="enter-core"><i></i>Enter the core</button>
       </div>
       <div class="cmd-right stack">
         <div class="glass panel one-card">
@@ -374,6 +375,15 @@
   //  - back to Command: the screen shrinks back into the core, and the core comes forward to the centre.
   // It all runs on this device while he is already answering, so it never delays his voice.
   function go(name, how = "tap") {
+    // Inside the core: "inside" or "inside:money" (go in, then look into the Money atom)
+    if (typeof name === "string" && name.startsWith("inside")) {
+      const key = name.split(":")[1] || null;
+      if (!window.Inside) return;
+      const inGo = () => window.Inside.enter(key);
+      if (view_ !== "command") { go("command"); setTimeout(inGo, reduce.matches ? 50 : 1300); } else inGo();
+      return;
+    }
+    if (window.Inside && window.Inside.isOpen()) { window.Inside.exit(() => go(name, how)); return; }
     if (!V[name] || name === view_) { if (name === view_) pulse(); return; }
     sheet.hidden = true;
     closeRailIfOverlay();
@@ -459,6 +469,7 @@
     if (!sheet.hidden && !e.target.closest(".v-sheet-box")) sheet.hidden = true;
   });
   $("core-mini").addEventListener("click", () => go("command"));
+  $("enter-core").addEventListener("click", (e) => { e.stopPropagation(); go("inside"); });
   addEventListener("resize", () => placeCore(false));
   views.addEventListener("scroll", () => { if (view_ === "command") placeCore(false); }, { passive: true });
   new ResizeObserver(() => placeCore(false)).observe(views);

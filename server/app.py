@@ -21,6 +21,7 @@ STATIC = {  # explicit allowlist: nothing else is ever served
     "/style.css": ("style.css", "text/css"),
     "/v2.css": ("v2.css", "text/css"),
     "/v2.js": ("v2.js", "text/javascript"),
+    "/inside.js": ("inside.js", "text/javascript"),
     "/sw.js": ("sw.js", "text/javascript"),
     "/manifest.json": ("manifest.json", "application/manifest+json"),
     "/icon-192.png": ("icon-192.png", "image/png"),
@@ -122,6 +123,13 @@ async def vitals_api():
     """MK XV: his six vitals with trends, from his own data."""
     from . import vitals
     return await asyncio.to_thread(vitals.all_vitals)
+
+
+@app.get("/api/brainmap")
+async def brainmap_api():
+    """MK XV.2: Inside the Core: the parts of his life as atoms, from real data only."""
+    from . import brainmap
+    return await asyncio.to_thread(brainmap.atoms)
 
 
 @app.get("/api/calendar/script")
@@ -336,7 +344,7 @@ async def warm_up():
             await asyncio.to_thread(voice.speak, line)
 
         from . import router
-        nav_lines = [p for line in router._NAV_SAY.values() for p in brain._instant_pieces(line)]  # screen switches: instant voice
+        nav_lines = [p for line in list(router._NAV_SAY.values()) + list(router._ATOM_SAY.values()) for p in brain._instant_pieces(line)]  # screen switches: instant voice
 
         async def premake():  # common lines, made in the background (through the voice queue) so startup stays quick
             for line in ["Very good, sir.", "Understood, sir.", "You're welcome, sir.", "Let me look into that, sir.",

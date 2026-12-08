@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import config, db
 
-VAULT = config.ROOT / "data" / "vault"
+VAULT = Path(os.environ["JARVIS_VAULT_DIR"]) if os.environ.get("JARVIS_VAULT_DIR") else config.ROOT / "data" / "vault"  # override: test copies only
 KEY = config.ROOT / "data" / "vault_key"
 MINE = "## My notes"  # in daily notes: his journal space, never touched by Jarvis
 GEN = "<!-- written by Jarvis: changes here are replaced. Edit pages without this line freely. -->"

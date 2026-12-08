@@ -51,6 +51,17 @@ const { chromium } = require('playwright');
     check(rep.startsWith('J.A.R.V.I.S. FLIGHT REPORT'), 'flight report name');
     const core = await p.evaluate(() => { const r = document.getElementById('v2-core').getBoundingClientRect(); return r.width; });
     check(core > 20 && core < 80, 'core is mini off Command');
+    // MK XV.2: inside the core, by voice ("show me where my money lives") and back out
+    setReply('data: {"type":"view","view":"inside:money"}\n\ndata: {"type":"sentence","text":"Your money, sir."}\n\n' + done);
+    await p.evaluate(() => window.__say('jarvis show me where my money lives')); await p.waitForTimeout(6500);
+    check(await p.evaluate(() => window.Inside && window.Inside.isOpen()), 'inside the core by voice');
+    check(await p.evaluate(() => (window.__insidePlaced || []).length) >= 6, 'atoms drawn inside');
+    check(await p.isVisible('#in-card'), 'money atom opened by voice');
+    check((await p.textContent('#in-crumb')).includes('Money'), 'crumb shows Money');
+    await p.click('#in-back'); await p.waitForTimeout(500);
+    await p.click('#in-back'); await p.waitForTimeout(1500);
+    check(!(await p.evaluate(() => window.Inside.isOpen())), 'back out of the core');
+    check(await p.evaluate(() => getComputedStyle(document.getElementById('v2-core')).visibility !== 'hidden'), 'core visible again');
     const buf = await p.evaluate(() => document.getElementById('orb').width);
     check(buf >= 40, 'mini core draws at full resolution'); }
 

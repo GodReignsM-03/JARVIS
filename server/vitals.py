@@ -278,6 +278,7 @@ SCREENS = {
     "business": "Cross Spur Co. growth and sales (not connected yet: no store or platform data)",
     "reports": "background research and plans he asked for",
     "system": "the second brain, activity, diagnostics and setup",
+    "inside": "inside the core: everything J.A.R.V.I.S. knows about him as atoms he can explore",
 }
 
 

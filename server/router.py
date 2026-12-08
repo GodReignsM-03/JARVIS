@@ -290,9 +290,19 @@ _NAV_TAIL = r"(?: (?:screen|page|tab|panel|view|dashboard|section))?(?: for me)?
 _NAV_SAY = {
     "command": "Back to the core, sir.", "vitals": "Your vitals, sir.", "money": "Your finances, sir.",
     "training": "Training, sir.", "routines": "Your routines, sir.", "reports": "Your reports, sir.",
-    "system": "Systems, sir.",
+    "system": "Systems, sir.", "inside": "Taking you inside, sir.",
     "business": "Cross Spur, sir. The store and accounts aren't connected yet, so there's nothing live on it.",
 }
+_INSIDE = re.compile(r"^(?:hey |ok |okay )?(?:jarvis,? )?(?:can you |please )?(?:take me |let me |let's |go |bring me )?(?:back )?"
+                     r"(?:inside|into|in) (?:the |your )?(?:core|brain|mind)(?: please)?(?: jarvis)?$|"
+                     r"^(?:jarvis,? )?(?:show me|open(?: up)?|let me see) (?:your|the) (?:brain|mind|core)(?: please)?$|"
+                     r"^(?:jarvis,? )?enter the core$")
+_WHERE = re.compile(r"^(?:jarvis,? )?(?:show me|take me to|where does|where do) (?:where )?(?:my |the )?(.+?) (?:lives?|live)(?: please)?$")
+_ATOM_WORDS = [("cross", r"cross ?spurs?(?: co)?"), ("money", r"money|finances?|bank|bills"), ("training", r"training|workouts?|gym|fitness"),
+               ("routines", r"routines?|habits"), ("memory", r"memor(?:y|ies)|what you remember"), ("skills", r"skills|playbooks"),
+               ("reports", r"reports?|research"), ("brain", r"notes|vault|second brain|journal")]
+_ATOM_SAY = {"cross": "Cross Spur, sir.", "money": "Your money, sir.", "training": "Your training, sir.", "routines": "Your routines, sir.",
+             "memory": "What I remember, sir.", "skills": "My skills, sir.", "reports": "Your reports, sir.", "brain": "Your second brain, sir."}
 _NAV_RES = [(v, re.compile(r"^(?:hey |ok |okay )?(?:jarvis,? )?" + _NAV_VERB + r" (?:the |my )?" + pat + _NAV_TAIL + r"$"))
             for v, pat in _NAV]
 
@@ -301,6 +311,13 @@ def navigate(text: str) -> tuple[str, str] | None:
     """A request that only asks to see a screen: (screen, short spoken line). Anything more goes to Opus (show_screen)."""
     t = re.sub(r"\s+", " ", text.lower().strip().replace("’", "'")).rstrip(" ?.!")
     t = re.sub(r"[,]", "", t)
+    if _INSIDE.match(t):
+        return "inside", "Taking you inside, sir."
+    m = _WHERE.match(t)
+    if m:
+        for key, pat in _ATOM_WORDS:
+            if re.fullmatch(r"(?:the )?(?:" + pat + r")", m.group(1)):
+                return "inside:" + key, _ATOM_SAY[key]
     for v, rx in _NAV_RES:
         if rx.match(t):
             say = _NAV_SAY[v]

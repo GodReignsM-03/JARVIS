@@ -21,7 +21,21 @@
     streaks.push({ b, c, t: Math.random() * Math.PI * 2, w: (0.25 + Math.random()) * (Math.random() < 0.5 ? 1 : -1),
       r: 0.78 + Math.random() * 0.26, len: 0.05 + Math.random() * 0.12, warm: Math.random() < 0.18 });
   }
-  const arcs = [0, 1, 2].map((i) => ({ rot: i * 1.1, tilt: 0.25 + i * 0.22, speed: 0.07 + i * 0.03, span: 1.6 + i * 0.5 }));
+  // Gold rings, now real 3D circles on tilted planes: they pass in front of and behind the core as it turns.
+  const unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const arcs = [[0.35, 1, 0.2], [-0.8, 0.5, 0.45], [0.2, -0.3, 1]].map((n, i) => {
+    const nn = unit(n), u = unit(cross(nn, Math.abs(nn[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), v = cross(nn, u);
+    return { u, v, rot: i * 2.1, speed: (0.16 + i * 0.07) * (i % 2 ? -1 : 1), span: 2.2 + i * 0.7, r: 1.0 + i * 0.035 };
+  });
+  // Holographic shell: latitude/longitude wireframe plus points of light on its surface (a Fibonacci sphere).
+  const SHELL_PTS = small ? 90 : 180, shellPts = [];
+  for (let i = 0; i < SHELL_PTS; i++) {
+    const y = 1 - (2 * (i + 0.5)) / SHELL_PTS, r = Math.sqrt(1 - y * y), th = i * 2.399963;
+    shellPts.push({ p: [Math.cos(th) * r, y, Math.sin(th) * r], tw: Math.random() * 6.28 });
+  }
+  const LATS = [-0.75, -0.42, 0, 0.42, 0.75], LONGS = small ? 8 : 12, SEG = small ? 28 : 44;
+  let shellRot = 0, burst = 0;
   const sparks = [];
 
   // hue: the cool colour of the streaks (cyan at rest, teal when listening, red on error)
@@ -86,25 +100,60 @@
 
     ctx.globalCompositeOperation = "lighter";
     ctx.lineCap = "round";
+    // holographic shell: a slowly counter-rotating wireframe a little outside the streaks
+    shellRot += dt * 0.05;
+    const sc = Math.cos(shellRot), ss = Math.sin(shellRot);
+    const shellP = (p) => proj([p[0] * sc - p[2] * ss, p[1], p[0] * ss + p[2] * sc], 1.12);
+    const shellLine = (pts) => {
+      for (let i = 1; i < pts.length; i++) {
+        const a2 = pts[i - 1], b2 = pts[i], depth = (a2[2] + b2[2] + 2) / 4;
+        ctx.strokeStyle = `rgba(120,210,255,${(0.04 + depth * 0.22) * cur.glow})`;
+        ctx.beginPath(); ctx.moveTo(a2[0], a2[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke();
+      }
+    };
+    ctx.lineWidth = lw * 0.8;
+    for (const la of LATS) {
+      const rr = Math.sqrt(1 - la * la), pts = [];
+      for (let i = 0; i <= SEG; i++) { const t = (i / SEG) * Math.PI * 2; pts.push(shellP([Math.cos(t) * rr, la, Math.sin(t) * rr])); }
+      shellLine(pts);
+    }
+    for (let j = 0; j < LONGS; j++) {
+      const ph = (j / LONGS) * Math.PI, pts = [];
+      for (let i = 0; i <= SEG / 2; i++) { const t = -Math.PI / 2 + (i / (SEG / 2)) * Math.PI; pts.push(shellP([Math.cos(t) * Math.cos(ph), Math.sin(t), Math.cos(t) * Math.sin(ph)])); }
+      shellLine(pts);
+    }
+    for (const sp of shellPts) {
+      const q = shellP(sp.p), depth = (q[2] + 1) / 2, a3 = (0.12 + depth * 0.8) * (0.6 + 0.4 * Math.sin(now / 700 + sp.tw)) * cur.glow;
+      ctx.fillStyle = `rgba(170,235,255,${a3})`;
+      ctx.beginPath(); ctx.arc(q[0], q[1], lw * (0.6 + depth * 1.3), 0, Math.PI * 2); ctx.fill();
+    }
     for (const s of streaks) {
       s.t += s.w * cur.speed * dt * (1 + voice * 1.5);
-      const r = s.r * (1 + voice * 0.06 * Math.sin(now / 120 + s.r * 40));
+      const r = s.r * (1 + voice * 0.06 * Math.sin(now / 120 + s.r * 40)) * (1 + burst * 0.32 * s.r);  // stays inside the canvas: no hard square edge
       const a = proj(pos(s, s.t), r), b = proj(pos(s, s.t - s.len * Math.sign(s.w)), r);
       const depth = (a[2] + 1.4) / 2.4;
-      const alpha = (0.12 + depth * 0.7) * cur.glow;
+      const alpha = (0.12 + depth * 0.7) * cur.glow * (1 - burst * 0.55);
       ctx.strokeStyle = s.warm ? `rgba(255,236,170,${alpha})` : cool(alpha, depth);
       ctx.lineWidth = lw * (0.6 + depth * 0.9);
       ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(a[0], a[1]); ctx.stroke();
     }
 
-    // sweeping gold arcs
+    // sweeping gold rings in 3D: brighter and thicker where they pass in front of the core
     for (const arc of arcs) {
       arc.rot += arc.speed * dt * (0.6 + cur.speed);
-      ctx.save(); ctx.translate(cx, cy); ctx.rotate(arc.rot);
-      ctx.strokeStyle = `rgba(255,240,190,${0.7 * cur.glow})`; ctx.lineWidth = lw * 2.2;
-      ctx.shadowColor = "rgba(255,230,160,0.8)"; ctx.shadowBlur = 8 * lw;
-      ctx.beginPath(); ctx.ellipse(0, 0, R * 0.98, R * arc.tilt, 0, 0, arc.span); ctx.stroke();
-      ctx.restore();
+      const steps = 40;
+      let prev = null;
+      for (let i = 0; i <= steps; i++) {
+        const t = arc.rot + (i / steps) * arc.span, c1 = Math.cos(t), s1 = Math.sin(t);
+        const q = proj([arc.u[0] * c1 + arc.v[0] * s1, arc.u[1] * c1 + arc.v[1] * s1, arc.u[2] * c1 + arc.v[2] * s1], arc.r);
+        if (prev) {
+          const depth = (q[2] + prev[2] + 2) / 4, fade = Math.min(1, i / 6, (steps - i) / 6 + 0.2);
+          ctx.strokeStyle = `rgba(255,236,180,${(0.18 + depth * 0.75) * cur.glow * fade})`;
+          ctx.lineWidth = lw * (0.8 + depth * 2.4);
+          ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+        }
+        prev = q;
+      }
     }
 
     // ---- voice ring: 128 points around the sphere, pushed out by the sound ----
@@ -188,5 +237,6 @@
     setLevel(v) { level = Math.max(0, Math.min(1, v)); },              // his voice loudness
     setMic(v) { mic = Math.max(0, Math.min(1, v)); },                  // your voice loudness
     setSpectrum(arr) { spectrum = arr; },                               // his voice, by pitch
+    setBurst(v) { burst = Math.max(0, Math.min(1, v)); },              // going inside: the light flies outward
   };
 })();

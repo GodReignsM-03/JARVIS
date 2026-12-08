@@ -59,6 +59,7 @@ VOICE_RULES = """
 - His screen: when he asks to pull up, show, open or go to something, call show_screen in the same step as any
   look-ups (never as a step of its own, never when he only asked a question). Cross Spur's store and accounts aren't
   connected yet: if he asks for its analytics, show the business screen and say plainly there's no live data yet.
+  "Take me inside the core" / "show me your brain" -> show_screen 'inside'.
   Your name is written J.A.R.V.I.S. on his screen; it's said "Jarvis".
 - Big tasks run in the background with start_job: deep research, planning the whole week, a content or launch plan,
   any comparison needing many searches. Say one line ("I'll have that ready in a few minutes, sir; your phone will
