@@ -435,6 +435,19 @@ def tick() -> None:
     the full daily note is rebuilt each night."""
     if not connected():
         return
+    if db.get_setting("vault_ignore") != "1":  # each device's open-tabs file would clash between phone and laptop
+        sync()  # get the laptop's and phone's latest first, so the cleanup sees their files
+        with _lock:
+            gi = VAULT / ".gitignore"
+            want = [".obsidian/workspace.json", ".obsidian/workspace-mobile.json", ".obsidian/workspaces.json",
+                    ".trash/", ".DS_Store"]
+            have = gi.read_text().splitlines() if gi.exists() else []
+            gi.write_text("\n".join(have + [w for w in want if w not in have]) + "\n")
+            for w in want[:3]:
+                _git("rm", "-q", "--cached", "--ignore-unmatch", w, check=False)
+        sync("Jarvis: don't sync each device's open tabs")
+        db.set_setting("vault_ignore", "1")
+        return
     if db.get_setting("vault_layout") != "2":  # one-time: rebuild past pages after the local-date fix (his notes kept)
         build(backfill=True)
         sync("Jarvis: fix dates in past daily notes")
