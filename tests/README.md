@@ -7,5 +7,6 @@ server-side preflight cannot see (like the MK VIII listening break on Nov 30).
     node tests/ui_conversation.js
     node tests/ui_whisper_mic.js path/to/spoken-clip.wav
     node tests/ui_longjob.js
+    node tests/ui_laptopvoice.js --kill-cmd "kill <helper pid>"   (needs the laptop helper running)
 
 Each must end with `errors: none` and the expected `sent to brain` list.

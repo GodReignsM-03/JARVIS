@@ -208,7 +208,7 @@ def _split_ready(buf: str) -> tuple[list[str], str]:
 
 
 _PLANNING = re.compile(r"weekly check|check-in|plan (my|the) week|week ahead|this week'?s plan", re.I)
-_CLAUSE = re.compile(r"^(.{25,}?[,;:—])\s+(.*)$", re.S)
+_CLAUSE = re.compile(r"^(.{18,}?[,;:—])\s+(.*)$", re.S)  # a short first phrase gets the voice started sooner
 _TAIL_WORDS = re.compile(r"^(sir|ma'am|then|too|as well|though|of course|indeed)\b", re.I)
 
 

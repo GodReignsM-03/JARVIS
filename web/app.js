@@ -56,12 +56,47 @@ function captionJarvis(t, append) {
 
 // ---------- Speaking ----------
 let ttsAbort = new AbortController();
+// ---------- Laptop voice: the same voice, made on this computer by the JarvisVoice helper ----------
+const LV_URL = "http://127.0.0.1:4701";
+const IS_DESKTOP = !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+let localVoice = false;
+const lvWanted = () => { try { return localStorage.getItem("jarvis.lv") === "1"; } catch (_) { return false; } };
+async function probeLocalVoice() {
+  if (!IS_DESKTOP || !lvWanted()) { localVoice = false; return false; }  // no local-network prompt until he sets it up
+  try {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), 2500);
+    const r = await fetch(LV_URL + "/health", { signal: c.signal }); clearTimeout(t);
+    localVoice = r.ok && (await r.json()).ok === true;
+  } catch (_) { localVoice = false; }
+  rec("voice-source", { laptop: localVoice });
+  const dv = document.getElementById("d-voice");
+  if (dv && localVoice) dv.textContent = "laptop (Kokoro · AI 2.5)";
+  return localVoice;
+}
+
 async function fetchSpeech(text, myGen) {
+  if (localVoice) {
+    try {
+      const lr = await fetch(LV_URL + "/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }), signal: ttsAbort.signal });
+      if (lr.ok) {
+        if (timing && timing.gen === myGen && timing.ttsMs == null) { timing.ttsMs = +lr.headers.get("X-TTS-ms") || 0; timing.voiceSource = "laptop"; }
+        const lbuf = await lr.arrayBuffer();
+        if (myGen !== gen) return null;
+        return audioCtx.decodeAudioData(lbuf);
+      }
+      throw new Error("helper " + lr.status);
+    } catch (e) {
+      if (e.name === "AbortError") throw e;
+      localVoice = false;  // helper stopped: use the server for the rest of this session
+      rec("voice-source", { laptop: false, why: String(e.message || e).slice(0, 60) });
+    }
+  }
   const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }), signal: ttsAbort.signal });
   if (r.status === 204) return null;
   if (!r.ok) throw new Error("voice unavailable");
-  if (timing && timing.gen === myGen && timing.ttsMs == null) timing.ttsMs = +r.headers.get("X-TTS-ms") || 0;
+  if (timing && timing.gen === myGen && timing.ttsMs == null) { timing.ttsMs = +r.headers.get("X-TTS-ms") || 0; timing.voiceSource = "server"; }
   const buf = await r.arrayBuffer();
   if (myGen !== gen) return null;
   return audioCtx.decodeAudioData(buf);
@@ -123,7 +158,8 @@ function showTiming() {
   const t = timing, f = (ms) => (ms / 1000).toFixed(2) + " s";
   if (!t || !t.voiceAt) return;
   rec("timing", { you_stop_to_voice: f(t.voiceAt - t.heardAt), pause: f(t.sentAt - t.heardAt),
-    brain: t.brainAt ? f(t.brainAt - t.sentAt) : "-", voice: t.brainAt ? f(t.voiceAt - t.brainAt) : "-" });
+    brain: t.brainAt ? f(t.brainAt - t.sentAt) : "-", voice: t.brainAt ? f(t.voiceAt - t.brainAt) : "-",
+    voice_from: t.voiceSource || "-" });
   $("m-total").textContent = f(t.voiceAt - t.heardAt);
   $("m-pause").textContent = f(t.sentAt - t.heardAt);
   $("m-brain").textContent = t.brainAt ? f(t.brainAt - t.sentAt) : "—";
@@ -325,6 +361,24 @@ $("cal-connect").addEventListener("click", async () => {
   new MutationObserver(update).observe(menu, { subtree: true, attributes: true, attributeFilter: ["hidden"], childList: true, characterData: true });
   update();
 })();
+
+// ---------- Laptop voice setup ----------
+$("lv-btn").hidden = !IS_DESKTOP || lvWanted();
+$("lv-btn").addEventListener("click", () => { $("lv-setup").hidden = false; });
+$("lv-close").addEventListener("click", () => { $("lv-setup").hidden = true; });
+$("lv-check").addEventListener("click", async () => {
+  try { localStorage.setItem("jarvis.lv", "1"); } catch (_) {}
+  $("lv-msg").textContent = "Checking…";
+  if (await probeLocalVoice()) {
+    $("lv-msg").textContent = "Laptop voice is on.";
+    $("lv-btn").hidden = true;
+    say("This is my laptop voice, sir. Same voice, quicker on the draw.");
+    setTimeout(() => { $("lv-setup").hidden = true; }, 2500);
+  } else {
+    try { localStorage.removeItem("jarvis.lv"); } catch (_) {}
+    $("lv-msg").textContent = "Not found yet: make sure install.bat said Done, then click Check again.";
+  }
+});
 
 // ---------- Second brain (vault) ----------
 $("vault-btn").addEventListener("click", () => { $("vault-setup").hidden = false; });
@@ -830,6 +884,7 @@ async function boot() {
     ? Notification.requestPermission() : null;
   $("boot").classList.add("hidden");
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  probeLocalVoice();  // laptop voice, if he set it up
   analyser = audioCtx.createAnalyser();
   analyser.fftSize = 512;
   analyser.connect(audioCtx.destination);

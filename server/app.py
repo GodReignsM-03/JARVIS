@@ -121,6 +121,31 @@ async def calendar_script():
     return Response(gcal.script_text(), media_type="text/plain")
 
 
+@app.get("/api/laptop-voice.zip")
+async def laptop_voice_zip(request: Request):
+    """The laptop voice helper: the server's own voice code + a small helper + a Windows installer, in one zip."""
+    import io
+    import zipfile
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    host = request.headers.get("x-forwarded-host", request.headers.get("host", ""))
+    origin = f"{proto}://{host}"
+    base = config.ROOT / "laptop_voice"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("JarvisVoice/install.bat", (base / "install.bat").read_text().replace("\r\n", "\n").replace("\n", "\r\n"))
+        z.writestr("JarvisVoice/voice_helper.py", (base / "voice_helper.py").read_text())
+        z.writestr("JarvisVoice/fetch_models.py", (base / "fetch_models.py").read_text())
+        z.writestr("JarvisVoice/jarvisvoice/__init__.py", "")
+        z.writestr("JarvisVoice/jarvisvoice/voice.py", (config.ROOT / "server" / "voice.py").read_text())
+        z.writestr("JarvisVoice/jarvisvoice/config.py",
+                   "import os\nfrom pathlib import Path\nVOICE_MODEL_DIR = Path(os.environ['JARVIS_VOICE_DIR'])\n")
+        z.writestr("JarvisVoice/allowed_origin.txt", origin + "\n")
+        z.writestr("JarvisVoice/README.txt", "Double-click install.bat. It installs Jarvis's laptop voice (the same voice as "
+                   "the server, made on this computer so he answers faster) and starts it with Windows.\r\n")
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="JarvisVoice.zip"'})
+
+
 @app.get("/api/vault/key")
 async def vault_key():
     """The vault's public deploy key (safe to show: it only lets this server write to the one repo it's added to)."""
@@ -300,6 +325,16 @@ async def warm_up():
     if await asyncio.to_thread(voice.load):
         for line in ["Hello, sir.", "Yes, sir?"]:
             await asyncio.to_thread(voice.speak, line)
+
+        async def premake():  # common lines, made in the background (through the voice queue) so startup stays quick
+            for line in ["Very good, sir.", "Understood, sir.", "You're welcome, sir.", "Let me look into that, sir.",
+                         "Let me lay out your day, sir.", "Let me pull up your week, sir.", "Adding those now, sir.",
+                         "Removing those now, sir.", "Counting those now, sir.", "Clearing those now, sir.",
+                         "Saving those now, sir.", "Good morning, sir.", "Good night, sir."]:
+                async with _tts_lock:
+                    await asyncio.to_thread(voice.speak, line)
+                await asyncio.sleep(0.5)
+        asyncio.create_task(premake())
         # Measure this server's voice speed once, so Diagnostics can show it.
         import os
         t0 = time.monotonic()

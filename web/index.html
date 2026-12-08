@@ -108,6 +108,7 @@
         <button id="cal-btn" class="chip warn" hidden>Connect calendar</button>
         <button id="money-btn" class="chip warn" hidden>Connect bank</button>
         <button id="vault-btn" class="chip warn" hidden>Connect second brain</button>
+        <button id="lv-btn" class="chip warn" hidden>Faster voice on this laptop</button>
         <button id="mail-btn" class="chip warn" hidden>Update Google script</button>
         <button id="hear-btn" class="chip warn" hidden>Upgrade hearing</button>
       </div>
@@ -142,6 +143,23 @@
       </ol>
       <div id="cal-msg" class="sub"></div>
       <button id="cal-close" class="chip">Close</button>
+    </div>
+  </div>
+
+  <div id="lv-setup" class="modal" hidden>
+    <div class="modal-box">
+      <h2>Faster voice on this laptop</h2>
+      <ol class="steps">
+        <li><a class="chip" href="/api/laptop-voice.zip" download>1 · Download JarvisVoice.zip</a></li>
+        <li>2 · Open your <b>Downloads</b> folder, right-click <b>JarvisVoice.zip</b> → <b>Extract All…</b> → <b>Extract</b>.</li>
+        <li>3 · In the new <b>JarvisVoice</b> folder, double-click <b>install.bat</b>. If Windows says "Windows protected your PC",
+          click <b>More info</b> → <b>Run anyway</b>. Wait for "Done" (about 5–10 minutes the first time).</li>
+        <li>4 · <button id="lv-check" class="chip">Check</button> If Chrome asks to let this site use devices on your local
+          network, click <b>Allow</b>.</li>
+      </ol>
+      <div class="sub">Same voice, made on this computer. It only answers your Jarvis page and needs no internet.</div>
+      <div id="lv-msg" class="sub"></div>
+      <button id="lv-close" class="chip">Close</button>
     </div>
   </div>
 
