@@ -14,6 +14,7 @@
   document.body.classList.add("v2");
 
   const $ = (id) => document.getElementById(id);
+  const tripsOn = () => { try { return localStorage.getItem("jarvis.trips") !== "off"; } catch (_) { return true; } };
   const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const esc = (t) => { const d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML; };
   const card = (id) => $(id) && $(id).closest(".card");
@@ -484,7 +485,6 @@
       { duration: 900, delay: k * 90, easing: "cubic-bezier(.15,.7,.2,1)", fill: "both" }));
     arrive();
   }
-  const tripsOn = () => { try { return localStorage.getItem("jarvis.trips") !== "off"; } catch (_) { return true; } };
   const ATOM_FOR = { money: "money", training: "training", routines: "routines", business: "cross", reports: "reports" };
   function arrive() {
     const items = V[view_].querySelectorAll(".glass, .card, .v-head");
