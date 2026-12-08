@@ -47,7 +47,9 @@ ThreadingHTTPServer(("127.0.0.1", 4701), H).serve_forever()
   const waits = [...rep.matchAll(/you_stop_to_voice="([\d.]+) s"/g)].map(m => +m[1]);
   console.log('voice came from:', JSON.stringify(src), '| waits:', JSON.stringify(waits),
     '| too-slow noted:', /too slow/.test(rep), '| helper logged:', /laptop-helper/.test(rep));
-  const ok = src[0] === 'server' && src[1] === 'server' && waits[0] < 11 && waits[1] < 6 && /too slow/.test(rep);
+  const remembered = await p.evaluate(() => localStorage.getItem('jarvis.lv'));
+  console.log('remembered:', remembered);
+  const ok = remembered === 'slow' && src[0] === 'server' && src[1] === 'server' && waits[0] < 11 && waits[1] < 6 && /too slow/.test(rep);
   console.log(ok ? 'slow laptop: server took over after 7 s and kept the session: OK' : 'FAIL');
   console.log('errors:', errs.length || !ok ? errs.concat(ok ? [] : ['slow-net']) : 'none'); await b.close();
 })();

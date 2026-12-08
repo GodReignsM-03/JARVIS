@@ -62,6 +62,8 @@ const IS_DESKTOP = !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 let localVoice = false;
 const LV_MAX_MS = 7000;
 const lvWanted = () => { try { return localStorage.getItem("jarvis.lv") === "1"; } catch (_) { return false; } };
+// "slow": this laptop was too slow to make the voice, so stop trying (and don't offer the setup again)
+const lvRetired = () => { try { return localStorage.getItem("jarvis.lv") === "slow"; } catch (_) { return false; } };
 async function probeLocalVoice() {
   if (!IS_DESKTOP || !lvWanted()) { localVoice = false; return false; }  // no local-network prompt until he sets it up
   try {
@@ -88,7 +90,10 @@ async function fetchSpeech(text, myGen) {
         lr = await fetch(LV_URL + "/tts", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text }), signal: AbortSignal.any([ttsAbort.signal, slow.signal]) });
       } catch (e) {
-        if (e.name === "AbortError" && slow.signal.aborted && !ttsAbort.signal.aborted) throw new Error("too slow (over 7 s)");
+        if (e.name === "AbortError" && slow.signal.aborted && !ttsAbort.signal.aborted) {
+          try { localStorage.setItem("jarvis.lv", "slow"); } catch (_) {}  // remembered: server voice from now on
+          throw new Error("too slow (over 7 s), server voice from now on");
+        }
         throw e;
       } finally { clearTimeout(st); }
       if (lr.ok) {
@@ -377,7 +382,7 @@ $("cal-connect").addEventListener("click", async () => {
 })();
 
 // ---------- Laptop voice setup ----------
-$("lv-btn").hidden = !IS_DESKTOP || lvWanted();
+$("lv-btn").hidden = !IS_DESKTOP || lvWanted() || lvRetired();
 $("lv-btn").addEventListener("click", () => { $("lv-setup").hidden = false; });
 $("lv-close").addEventListener("click", () => { $("lv-setup").hidden = true; });
 $("lv-check").addEventListener("click", async () => {
