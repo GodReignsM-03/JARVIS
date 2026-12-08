@@ -151,6 +151,13 @@ def _rows(q, *a):
         return [dict(r) for r in c.execute(q, a).fetchall()]
 
 
+def _utc_bounds(day: str) -> tuple[str, str]:
+    from datetime import timezone
+    start = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=_tz())
+    f = lambda d: d.astimezone(timezone.utc).isoformat(timespec="seconds")
+    return f(start), f(start + timedelta(days=1))
+
+
 def daily_note(day: str) -> str | None:
     """One day from his data (no AI): routines, one thing, training, fuel, water, weight, money, what he asked."""
     from . import rituals
@@ -196,8 +203,9 @@ def daily_note(day: str) -> str | None:
     if wt:
         found = True
         lines += ["## Body", f"- Weight: {wt[0]['lb']:g} lb", ""]
-    asked = _rows("SELECT content_json FROM conversation WHERE role='user' AND plain=1 AND substr(created_utc,1,10) IN (?,?) "
-                  "ORDER BY id", day, (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d"))
+    lo, hi = _utc_bounds(day)  # his local midnight to midnight, in the UTC the database stores
+    asked = _rows("SELECT content_json FROM conversation WHERE role='user' AND plain=1 AND created_utc >= ? AND created_utc < ? "
+                  "ORDER BY id", lo, hi)
     said = []
     for a in asked:
         try:
@@ -208,7 +216,7 @@ def daily_note(day: str) -> str | None:
     if said:
         found = True
         lines += ["## What I asked Jarvis"] + [f"- {s[:140]}" for s in said] + [""]
-    jobs_done = _rows("SELECT id, title FROM jobs WHERE status='done' AND substr(finished_utc,1,10)=?", day)
+    jobs_done = _rows("SELECT id, title FROM jobs WHERE status='done' AND finished_utc >= ? AND finished_utc < ?", lo, hi)
     if jobs_done:
         lines += ["## Reports"] + [f"- [[{_report_name(j['id'], j['title'])}]]" for j in jobs_done] + [""]
     lines += [MINE, "", ""]  # journal, thoughts, wins: Jarvis keeps whatever he writes here
@@ -426,6 +434,11 @@ def tick() -> None:
     """Scheduler: refresh today's pages and sync every 10 minutes (sooner after Jarvis writes a note);
     the full daily note is rebuilt each night."""
     if not connected():
+        return
+    if db.get_setting("vault_layout") != "2":  # one-time: rebuild past pages after the local-date fix (his notes kept)
+        build(backfill=True)
+        sync("Jarvis: fix dates in past daily notes")
+        db.set_setting("vault_layout", "2")
         return
     last = float(db.get_setting("vault_last_sync") or 0)
     if time.time() - last > 600 or (_pending[0] and _pending[0] > last):
