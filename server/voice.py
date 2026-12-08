@@ -1,6 +1,8 @@
 """Jarvis's voice: Kokoro (free, local) + the locked AI 2.5 processing chain. See voice/VOICE.md."""
 import io
 import subprocess
+import sys
+import time
 from functools import lru_cache
 
 import numpy as np
@@ -24,6 +26,9 @@ FILTERS = {
          "aecho=0.8:0.7:22|37:0.22|0.12,volume=10.8dB,alimiter=limit=0.95",
 }
 DEFAULT_TONE = "2.5"
+# On Windows the laptop helper runs with no console, so every ffmpeg run would pop up a Command Prompt window.
+_NO_WINDOW = {"creationflags": 0x08000000} if sys.platform == "win32" else {}  # CREATE_NO_WINDOW
+last_split = {"synth_ms": 0, "fx_ms": 0}  # how long the last fresh sentence took: voice model vs sound chain
 
 _engine = None
 _style = None
@@ -55,14 +60,17 @@ def speak(text: str, tone: str = DEFAULT_TONE) -> bytes:
         raise RuntimeError("voice model not installed")
     import re
     clean = re.sub(r"\s*(\.\.\.|…|—|–)\s*", ", ", text).strip(" ,")  # no dramatic silences
+    t0 = time.monotonic()
     audio, sr = _engine.create(clean or text, voice=_style, speed=SPEED, lang="en-gb")
     # Short lead-in silence keeps the compressor/echo from clipping the first syllable.
     audio = np.concatenate([np.zeros(int(0.03 * sr), dtype=audio.dtype), audio])
     wav = io.BytesIO()
     sf.write(wav, audio, sr, format="WAV")
+    t1 = time.monotonic()
     proc = subprocess.run(
         ["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-af", FILTERS.get(tone, FILTERS[DEFAULT_TONE]),
          "-ar", "24000", "-ac", "1", "-codec:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1"],
-        input=wav.getvalue(), capture_output=True, check=True, timeout=30,
+        input=wav.getvalue(), capture_output=True, check=True, timeout=30, **_NO_WINDOW,
     )
+    last_split.update(synth_ms=int((t1 - t0) * 1000), fx_ms=int((time.monotonic() - t1) * 1000))
     return proc.stdout

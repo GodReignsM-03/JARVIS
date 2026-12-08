@@ -60,13 +60,16 @@ let ttsAbort = new AbortController();
 const LV_URL = "http://127.0.0.1:4701";
 const IS_DESKTOP = !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 let localVoice = false;
+const LV_MAX_MS = 7000;
 const lvWanted = () => { try { return localStorage.getItem("jarvis.lv") === "1"; } catch (_) { return false; } };
 async function probeLocalVoice() {
   if (!IS_DESKTOP || !lvWanted()) { localVoice = false; return false; }  // no local-network prompt until he sets it up
   try {
     const c = new AbortController(); const t = setTimeout(() => c.abort(), 2500);
     const r = await fetch(LV_URL + "/health", { signal: c.signal }); clearTimeout(t);
-    localVoice = r.ok && (await r.json()).ok === true;
+    const h = r.ok ? await r.json() : {};
+    localVoice = h.ok === true;
+    if (localVoice) rec("laptop-helper", { version: h.helper || "1", cores: h.cores ?? "-", speed: h.speed || "old helper" });
   } catch (_) { localVoice = false; }
   rec("voice-source", { laptop: localVoice });
   const dv = document.getElementById("d-voice");
@@ -77,9 +80,20 @@ async function probeLocalVoice() {
 async function fetchSpeech(text, myGen) {
   if (localVoice) {
     try {
-      const lr = await fetch(LV_URL + "/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }), signal: ttsAbort.signal });
+      // Safety net: if the laptop takes too long on a sentence, use the server voice for the rest of the session.
+      const slow = new AbortController(); const st = setTimeout(() => slow.abort(), LV_MAX_MS);
+      const t0 = performance.now();
+      let lr;
+      try {
+        lr = await fetch(LV_URL + "/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }), signal: AbortSignal.any([ttsAbort.signal, slow.signal]) });
+      } catch (e) {
+        if (e.name === "AbortError" && slow.signal.aborted && !ttsAbort.signal.aborted) throw new Error("too slow (over 7 s)");
+        throw e;
+      } finally { clearTimeout(st); }
       if (lr.ok) {
+        rec("laptop-tts", { ms: Math.round(performance.now() - t0), model_ms: lr.headers.get("X-Synth-ms") ?? "-",
+          sound_ms: lr.headers.get("X-Fx-ms") ?? "-", words: text.split(/\s+/).length });
         if (timing && timing.gen === myGen && timing.ttsMs == null) { timing.ttsMs = +lr.headers.get("X-TTS-ms") || 0; timing.voiceSource = "laptop"; }
         const lbuf = await lr.arrayBuffer();
         if (myGen !== gen) return null;
