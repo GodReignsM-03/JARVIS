@@ -102,6 +102,7 @@
     ctx.lineCap = "round";
     // holographic shell: a slowly counter-rotating wireframe a little outside the streaks
     shellRot += dt * 0.05;
+    const showShell = w > 260;  // at the small top-right size the shell would just blur the core into a white dot
     const sc = Math.cos(shellRot), ss = Math.sin(shellRot);
     const shellP = (p) => proj([p[0] * sc - p[2] * ss, p[1], p[0] * ss + p[2] * sc], 1.12);
     const shellLine = (pts) => {
@@ -112,17 +113,17 @@
       }
     };
     ctx.lineWidth = lw * 0.8;
-    for (const la of LATS) {
+    if (showShell) for (const la of LATS) {
       const rr = Math.sqrt(1 - la * la), pts = [];
       for (let i = 0; i <= SEG; i++) { const t = (i / SEG) * Math.PI * 2; pts.push(shellP([Math.cos(t) * rr, la, Math.sin(t) * rr])); }
       shellLine(pts);
     }
-    for (let j = 0; j < LONGS; j++) {
+    if (showShell) for (let j = 0; j < LONGS; j++) {
       const ph = (j / LONGS) * Math.PI, pts = [];
       for (let i = 0; i <= SEG / 2; i++) { const t = -Math.PI / 2 + (i / (SEG / 2)) * Math.PI; pts.push(shellP([Math.cos(t) * Math.cos(ph), Math.sin(t), Math.cos(t) * Math.sin(ph)])); }
       shellLine(pts);
     }
-    for (const sp of shellPts) {
+    if (showShell) for (const sp of shellPts) {
       const q = shellP(sp.p), depth = (q[2] + 1) / 2, a3 = (0.12 + depth * 0.8) * (0.6 + 0.4 * Math.sin(now / 700 + sp.tw)) * cur.glow;
       ctx.fillStyle = `rgba(170,235,255,${a3})`;
       ctx.beginPath(); ctx.arc(q[0], q[1], lw * (0.6 + depth * 1.3), 0, Math.PI * 2); ctx.fill();

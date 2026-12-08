@@ -290,7 +290,7 @@ _NAV_TAIL = r"(?: (?:screen|page|tab|panel|view|dashboard|section))?(?: for me)?
 _NAV_SAY = {
     "command": "Back to the core, sir.", "vitals": "Your vitals, sir.", "money": "Your finances, sir.",
     "training": "Training, sir.", "routines": "Your routines, sir.", "reports": "Your reports, sir.",
-    "system": "Systems, sir.", "inside": "Taking you inside, sir.",
+    "system": "Systems, sir.", "inside": "Taking you inside, sir.", "find": "Searching the core, sir.",
     "business": "Cross Spur, sir. The store and accounts aren't connected yet, so there's nothing live on it.",
 }
 _INSIDE = re.compile(r"^(?:hey |ok |okay )?(?:jarvis,? )?(?:can you |please )?(?:take me |let me |let's |go |bring me )?(?:back )?"
@@ -298,6 +298,9 @@ _INSIDE = re.compile(r"^(?:hey |ok |okay )?(?:jarvis,? )?(?:can you |please )?(?
                      r"^(?:jarvis,? )?(?:show me|open(?: up)?|let me see) (?:your|the) (?:brain|mind|core)(?: please)?$|"
                      r"^(?:jarvis,? )?enter the core$")
 _WHERE = re.compile(r"^(?:jarvis,? )?(?:show me|take me to|where does|where do) (?:where )?(?:my |the )?(.+?) (?:lives?|live)(?: please)?$")
+_FIND = re.compile(r"^(?:jarvis,? )?(?:can you |please )?(?:find|search(?: for)?|look up|show me|pull up|bring up) (?:me )?(?:my |all my |all of my )?"
+                   r"(?:notes|pages|anything|everything|stuff|what i (?:have|wrote|saved)|what you (?:have|know|saved)) "
+                   r"(?:on|about|for|regarding) (.+?)(?: please)?$")
 _ATOM_WORDS = [("cross", r"cross ?spurs?(?: co)?"), ("money", r"money|finances?|bank|bills"), ("training", r"training|workouts?|gym|fitness"),
                ("routines", r"routines?|habits"), ("memory", r"memor(?:y|ies)|what you remember"), ("skills", r"skills|playbooks"),
                ("reports", r"reports?|research"), ("brain", r"notes|vault|second brain|journal")]
@@ -311,6 +314,11 @@ def navigate(text: str) -> tuple[str, str] | None:
     """A request that only asks to see a screen: (screen, short spoken line). Anything more goes to Opus (show_screen)."""
     t = re.sub(r"\s+", " ", text.lower().strip().replace("’", "'")).rstrip(" ?.!")
     t = re.sub(r"[,]", "", t)
+    m = _FIND.match(t)
+    if m:
+        q = re.sub(r"^(the|my|a|an) ", "", m.group(1)).strip()
+        if q:
+            return "inside:find:" + q, "Searching the core, sir."
     if _INSIDE.match(t):
         return "inside", "Taking you inside, sir."
     m = _WHERE.match(t)

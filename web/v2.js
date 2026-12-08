@@ -224,8 +224,12 @@
       : "Obsidian vault connected · synced " + (v.last_sync_min_ago == null ? "—" : v.last_sync_min_ago < 2 ? "just now" : v.last_sync_min_ago + " min ago");
   }).catch(() => {});
   const sysTools = h("section", "card", `<div class="label">Look</div>
+    <button class="chip wide" id="v2-trips"></button>
     <button class="chip wide" id="v2-classic">Switch back to the classic look</button>`);
   $("sys-b").append(sysTools);
+  const tripLabel = () => { $("v2-trips").textContent = "Voice trips through the core: " + (tripsOn() ? "ON" : "OFF"); };
+  $("v2-trips").addEventListener("click", () => { try { localStorage.setItem("jarvis.trips", tripsOn() ? "off" : "on"); } catch (_) {} tripLabel(); });
+  tripLabel();
   $("v2-classic").addEventListener("click", () => { try { localStorage.removeItem("jarvis.ui"); } catch (_) {} location.href = "/?ui=old"; });
   hud.hidden = true;
 
@@ -377,14 +381,21 @@
   function go(name, how = "tap") {
     // Inside the core: "inside" or "inside:money" (go in, then look into the Money atom)
     if (typeof name === "string" && name.startsWith("inside")) {
-      const key = name.split(":")[1] || null;
+      const parts = name.split(":"), key = parts[1] || null, query = key === "find" ? parts.slice(2).join(":") : null;
       if (!window.Inside) return;
-      const inGo = () => window.Inside.enter(key);
-      if (view_ !== "command") { go("command"); setTimeout(inGo, reduce.matches ? 50 : 1300); } else inGo();
+      const inGo = () => query ? window.Inside.find(query) : window.Inside.enter(key);
+      if (window.Inside.isOpen()) { inGo(); return; }
+      inGo();
       return;
     }
-    if (window.Inside && window.Inside.isOpen()) { window.Inside.exit(() => go(name, how)); return; }
-    if (!V[name] || name === view_) { if (name === view_) pulse(); return; }
+    if (!V[name]) return;
+    // by voice, a trip to a screen goes through the core: in, into its atom, then out into the screen
+    if (how === "voice" && ATOM_FOR[name] && window.Inside && name !== view_ && !reduce.matches && tripsOn()) {
+      window.Inside.travel(ATOM_FOR[name], () => land(name));
+      return;
+    }
+    if (window.Inside && window.Inside.isOpen()) { window.Inside.exit(() => land(name)); return; }
+    if (name === view_) { pulse(); return; }
     sheet.hidden = true;
     closeRailIfOverlay();
     const token = ++warpToken;
@@ -453,6 +464,28 @@
       arrive();
     });
   }
+  // arriving straight out of the core: the new screen comes out of the light toward you
+  function land(name) {
+    if (name === view_) { pulse(); return; }
+    ++warpToken;
+    [warp, views, core, ...warp.querySelectorAll("i")].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+    setActive(name);
+    placeCore(false);
+    if (reduce.matches) { arrive(); return; }
+    const c = core.getBoundingClientRect();
+    warp.style.setProperty("--x", c.left + c.width / 2 + "px");
+    warp.style.setProperty("--y", c.top + c.height / 2 + "px");
+    views.style.transformOrigin = "50% 40%";
+    views.animate([{ transform: "scale(0.82)", opacity: 0, filter: "blur(14px)" }, { transform: "scale(1)", opacity: 1, filter: "blur(0)" }],
+      { duration: 650, easing: "cubic-bezier(.16,.84,.24,1)" });
+    warp.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+    warp.querySelectorAll("i").forEach((ring, k) => ring.animate(
+      [{ opacity: 0.9, transform: "scale(0.5)" }, { opacity: 0, transform: "scale(26)" }],
+      { duration: 900, delay: k * 90, easing: "cubic-bezier(.15,.7,.2,1)", fill: "both" }));
+    arrive();
+  }
+  const tripsOn = () => { try { return localStorage.getItem("jarvis.trips") !== "off"; } catch (_) { return true; } };
+  const ATOM_FOR = { money: "money", training: "training", routines: "routines", business: "cross", reports: "reports" };
   function arrive() {
     const items = V[view_].querySelectorAll(".glass, .card, .v-head");
     items.forEach((el, i) => el.style.setProperty("--i", Math.min(i, 10)));

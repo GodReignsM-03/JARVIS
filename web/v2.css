@@ -435,3 +435,10 @@ body.inside-open #v2 { visibility: hidden; }
   #in-jarvis { font-size: 16px; }
   .in-hud { padding: 0 14px; }
 }
+.in-items li { cursor: pointer; border-radius: 8px; transition: background 0.15s; }
+.in-items li:hover { background: rgba(255, 255, 255, 0.05); }
+.in-items li.hit span { color: #ffdca0; font-weight: 500; }
+.in-up { width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05);
+  color: var(--v-soft); font-size: 18px; line-height: 1; cursor: pointer; flex-shrink: 0; }
+.in-body { margin-top: 4px; font-size: 14px; line-height: 1.6; color: var(--v-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.in-body b { color: var(--v-text); }

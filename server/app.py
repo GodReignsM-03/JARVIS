@@ -132,6 +132,18 @@ async def brainmap_api():
     return await asyncio.to_thread(brainmap.atoms)
 
 
+@app.get("/api/brainmap/item")
+async def brainmap_item(kind: str = "", ref: str = ""):
+    from . import brainmap
+    return await asyncio.to_thread(brainmap.item, kind, ref)
+
+
+@app.get("/api/brainmap/find")
+async def brainmap_find(q: str = ""):
+    from . import brainmap
+    return await asyncio.to_thread(brainmap.find, q[:200])
+
+
 @app.get("/api/calendar/script")
 async def calendar_script():
     from . import gcal

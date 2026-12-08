@@ -139,3 +139,104 @@ def atoms() -> dict:
                 "detail": f"{len(reps)} reports" + (" · new one waiting" if any(r["new"] for r in reps) else ""),
                 "items": [{"title": r["title"], "kind": "report", "ref": str(r["id"]), "group": r["status"]} for r in reps]})
     return {"atoms": out, "updated": now.isoformat(timespec="seconds")}
+
+
+# ---------- opening one atom's item (read-only) ----------
+def item(kind: str, ref: str) -> dict:
+    """The content of one item, for the glass panel. Read-only; vault paths are confined to the vault."""
+    kind, ref = (kind or "")[:20], (ref or "")[:300]
+    if kind == "page":
+        from . import vault
+        root = vault.VAULT.resolve()
+        p = (root / ref).resolve()
+        if root not in p.parents or p.suffix != ".md" or not p.exists():
+            return {"ok": False, "error": "That page isn't in your vault."}
+        text = p.read_text(errors="ignore")
+        text = re.sub(r"<!--.*?-->", "", text, flags=re.S).strip()
+        return {"ok": True, "title": p.stem, "where": str(p.relative_to(root).parent) or "vault", "body": text[:8000],
+                "more": len(text) > 8000}
+    if kind == "memory":
+        with db.conn() as c:
+            r = c.execute("SELECT fact, category, created_utc FROM memories WHERE id=? AND active=1", (ref,)).fetchone()
+        return {"ok": True, "title": "Memory", "where": r["category"] or "memory", "body": r["fact"],
+                "when": r["created_utc"][:10]} if r else {"ok": False, "error": "Not found."}
+    if kind == "report":
+        from . import jobs
+        r = jobs.full(int(ref)) if ref.isdigit() else None
+        return {"ok": True, "title": r["title"] or r["request"][:60], "where": "report", "body": (r["summary"] or "") + "\n\n" + (r["body"] or "")}\
+            if r else {"ok": False, "error": "Not found."}
+    if kind == "skill":
+        from . import skills
+        sk = next((s for s in skills.all_skills() if s["name"] == ref), None)
+        return {"ok": True, "title": sk["name"], "where": "skill", "body": sk["body"][:6000],
+                "triggers": sk.get("triggers", [])} if sk else {"ok": False, "error": "Not found."}
+    if kind == "routine":
+        from . import rituals
+        r = next((x for x in rituals._routines() if x["name"] == ref), None)
+        if not r:
+            return {"ok": False, "error": "Not found."}
+        got = rituals._checked(_now().strftime("%Y-%m-%d"), r["name"])
+        lines = [f"{'✓' if i['name'] in got else '·'} {i['name']}{' (core)' if i.get('core') else ''}" for i in r["items"]]
+        return {"ok": True, "title": r["name"], "where": f"{r['window_start']}–{r['window_end']}",
+                "body": "\n".join(lines) + (f"\n\n{r['notes']}" if r.get("notes") else "")}
+    if kind == "account":
+        from . import money
+        a = next((x for x in money.accounts() if x["id"] == ref), None)
+        if not a:
+            return {"ok": False, "error": "Not found."}
+        return {"ok": True, "title": f"{a['org'] or ''} {a['name'] or ''}".strip(), "where": "account",
+                "body": f"Balance ${a['balance'] or 0:,.2f}" + (f" · available ${a['available']:,.2f}" if a["available"] is not None else "")
+                + ("\nInvestment: not counted as spendable." if money.is_investment(a) else "")}
+    if kind == "bill":
+        with db.conn() as c:
+            b = c.execute("SELECT name, amount, day FROM bills WHERE name=?", (ref,)).fetchone()
+        return {"ok": True, "title": b["name"], "where": "bill", "body": f"${b['amount']:,.2f} on day {b['day']} of each month"} \
+            if b else {"ok": False, "error": "Not found."}
+    if kind == "plan":
+        from . import fitness
+        d = ((fitness._plan() or {}).get("days") or {}).get(ref)
+        if not d:
+            return {"ok": False, "error": "Not found."}
+        return {"ok": True, "title": f"{ref.title()} · {d['focus']}", "where": "training plan",
+                "body": "\n".join(f"{e['name']} · {e['sets']} x {e['reps']}" for e in d["exercises"]) or "No exercises listed."}
+    if kind in ("session", "weight"):
+        with db.conn() as c:
+            if kind == "session":
+                rows = c.execute("SELECT name, notes FROM sessions_done WHERE local_day=?", (ref,)).fetchall()
+                body = "\n".join(f"{r['name'] or 'Session'}{': ' + r['notes'] if r['notes'] else ''}" for r in rows)
+            else:
+                rows = c.execute("SELECT lb FROM weights WHERE local_day=?", (ref,)).fetchall()
+                body = ", ".join(f"{r['lb']:g} lb" for r in rows)
+        return {"ok": True, "title": ref, "where": kind, "body": body or "Nothing logged."}
+    return {"ok": False, "error": "Unknown item."}
+
+
+# ---------- "find my notes on creatine" ----------
+def find(q: str) -> dict:
+    """Which items match the words: titles everywhere, plus the text of vault pages and memories."""
+    words = [w for w in re.findall(r"[a-z0-9']+", (q or "").lower()) if len(w) > 2][:6]
+    if not words:
+        return {"ok": True, "query": q, "hits": []}
+    rx = [re.compile(r"\b" + re.escape(w), re.I) for w in words]
+    hits = []
+    from . import vault
+    root = vault.VAULT
+    every = []
+    for a in atoms()["atoms"]:
+        its = a["items"]
+        if a["key"] == "brain":   # every page, not just the newest shown in the atom
+            its = [{"title": p["title"], "kind": "page", "ref": p["path"], "group": p["folder"]} for p in _vault_pages()]
+        every.append((a, its))
+    for a, its in every:
+        for it in its:
+            text = it["title"]
+            if it["kind"] == "page" and root.exists():
+                try:
+                    text += " " + (root / it["ref"]).read_text(errors="ignore")[:20000]
+                except OSError:
+                    pass
+            score = sum(1 for r in rx if r.search(text))
+            if score == len(rx) or (len(rx) > 2 and score >= len(rx) - 1):
+                hits.append({"atom": a["key"], "kind": it["kind"], "ref": it["ref"], "title": it["title"], "score": score})
+    hits.sort(key=lambda h: -h["score"])
+    return {"ok": True, "query": q, "hits": hits[:40]}

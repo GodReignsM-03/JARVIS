@@ -34,11 +34,11 @@ const { chromium } = require('playwright');
     check(await p.evaluate(() => window.V2 && window.V2.current() === 'command'), 'starts on command');
     check(await p.evaluate(() => document.getElementById('v2-core').getBoundingClientRect().width) > 300, 'the core is big on Command');
     setReply('data: {"type":"view","view":"money"}\n\ndata: {"type":"sentence","text":"Your finances, sir."}\n\n' + done);
-    await p.evaluate(() => window.__say('jarvis pull up my money')); await p.waitForTimeout(4500);
+    await p.evaluate(() => window.__say('jarvis pull up my money')); await p.waitForTimeout(6500);
     check(await p.evaluate(() => window.V2.current()) === 'money', 'voice view event -> money');
     check(await p.evaluate(() => !document.querySelector('[data-view="money"].v-view').hidden), 'money screen visible');
     setReply('data: {"type":"action","tool":"show_screen","ok":true,"result":{"ok":true,"screen":"business"}}\n\ndata: {"type":"sentence","text":"Cross Spur, sir."}\n\n' + done);
-    await p.evaluate(() => window.__say('jarvis pull up cross spur and tell me something')); await p.waitForTimeout(4500);
+    await p.evaluate(() => window.__say('jarvis pull up cross spur and tell me something')); await p.waitForTimeout(6500);
     check(await p.evaluate(() => window.V2.current()) === 'business', 'show_screen tool -> business');
     check(!(await p.evaluate(() => document.getElementById('v2').classList.contains('rail-open'))), 'menu closed by default');
     await p.click('#v2-menu'); await p.waitForTimeout(600);
@@ -62,6 +62,21 @@ const { chromium } = require('playwright');
     await p.click('#in-back'); await p.waitForTimeout(1500);
     check(!(await p.evaluate(() => window.Inside.isOpen())), 'back out of the core');
     check(await p.evaluate(() => getComputedStyle(document.getElementById('v2-core')).visibility !== 'hidden'), 'core visible again');
+    // MK XV.2b: "find my notes on creatine" searches inside the core; a voice trip goes core -> atom -> screen
+    setReply('data: {"type":"view","view":"inside:find:creatine"}\n\ndata: {"type":"sentence","text":"Searching the core, sir."}\n\n' + done);
+    await p.evaluate(() => window.__say('jarvis find my notes on creatine')); await p.waitForTimeout(6000);
+    check(await p.evaluate(() => window.Inside.isOpen()), 'find opens the core');
+    check(await p.isVisible('#in-card'), 'find shows results or says nothing matched');
+    await p.evaluate(() => window.V2.go('training', 'voice')); await p.waitForTimeout(6000);
+    check(await p.evaluate(() => window.V2.current()) === 'training' && !(await p.evaluate(() => window.Inside.isOpen())), 'voice trip lands on training');
+    await p.evaluate(() => window.V2.go('inside:skills')); await p.waitForTimeout(4500);
+    const kids = await p.evaluate(() => (window.__insidePlaced || []).filter((x) => x.kid).length);
+    check(kids >= 5, 'skills atom opens into its own atoms');
+    await p.click('#in-card .in-items li'); await p.waitForTimeout(1500);
+    check(!(await p.textContent('#in-card .in-card-sub')).includes('Opening'), 'an item opens');
+    check((await p.textContent('#in-card .in-body') || '').length > 20, 'skill text shown');
+    await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(1500);
+    check(!(await p.evaluate(() => window.Inside.isOpen())), 'Escape steps all the way out');
     const buf = await p.evaluate(() => document.getElementById('orb').width);
     check(buf >= 40, 'mini core draws at full resolution'); }
 
