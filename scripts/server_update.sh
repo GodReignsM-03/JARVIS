@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# Runs every 10 minutes on the server (systemd timer). Installs new fixes from GitHub, if any, and restarts Jarvis.
+# Runs every minute on the server (systemd timer). Installs new fixes from GitHub, if any, and restarts Jarvis.
 cd "$HOME/jarvis" || exit 0
+# One-time: servers set up before this check every 10 minutes; switch them to every minute.
+T=/etc/systemd/system/jarvis-update.timer
+if grep -q "OnUnitActiveSec=10min" "$T" 2>/dev/null; then
+  sudo sed -i -e 's/OnUnitActiveSec=10min/OnUnitActiveSec=1min/' -e 's/every 10 minutes/every minute/' "$T" \
+    && sudo systemctl daemon-reload && sudo systemctl restart jarvis-update.timer
+fi
 OLD=$(git rev-parse HEAD)
 git pull -q --ff-only || exit 0
 NEW=$(git rev-parse HEAD)

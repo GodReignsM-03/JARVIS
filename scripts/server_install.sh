@@ -72,10 +72,10 @@ ExecStart=$HOME/jarvis/scripts/server_update.sh
 UNIT
 sudo tee /etc/systemd/system/jarvis-update.timer >/dev/null <<UNIT
 [Unit]
-Description=Check for Jarvis updates every 10 minutes
+Description=Check for Jarvis updates every minute
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=10min
+OnUnitActiveSec=1min
 [Install]
 WantedBy=timers.target
 UNIT
