@@ -17,6 +17,7 @@ body.v2 {
   background: var(--v-bg);
 }
 body.v2 #hud { display: none; }
+#try-v2 { text-decoration: none; color: var(--cyan); }
 
 /* Atmosphere: deep blue light for the glass to blur, plus a faint instrument grid around the core */
 body.v2::before { content: ""; position: fixed; inset: -12%; z-index: 0; pointer-events: none;
