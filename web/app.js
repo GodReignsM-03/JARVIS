@@ -596,12 +596,16 @@ async function ask(text, heardAt) {
         if (ev.type === "sentence") rec("jarvis-said", { text: ev.text });
         if (ev.type === "action") rec("action", { tool: ev.tool, ok: ev.ok });
         if (ev.type === "error") rec("error", { message: ev.message });
-        if (ev.type === "sentence") {
+        if (ev.type === "view") {  // MK XV: "pull up my money" - the screen flies in before he speaks
+          rec("screen", { view: ev.view });
+          if (window.V2) window.V2.go(ev.view, "voice");
+        } else if (ev.type === "sentence") {
           if (!gotAny && timing && timing.gen === myGen) timing.brainAt = performance.now();
           gotAny = true;
           clearTimeout(filler);
           say(ev.text, myGen, true);
         } else if (ev.type === "action") {
+          if (ev.tool === "show_screen" && ev.ok && window.V2) { rec("screen", { view: ev.result.screen }); window.V2.go(ev.result.screen, "voice"); }
           addReceipt(ev);
         } else if (ev.type === "error") {
           captionJarvis(ev.message);
@@ -615,6 +619,7 @@ async function ask(text, heardAt) {
                         cache_write: u.cache_write || 0, out: u.output, standing: u.standing || "", tier: u.tier || "", skills: u.skills || "" });
           $("m-spend").textContent = "AI $" + ev.month_usd.toFixed(2) + " this month" + (ev.fast ? " · fast" : "");
           refreshPanels();
+          if (window.V2) window.V2.refresh();
         }
       }
     }
@@ -847,7 +852,7 @@ function rec(type, detail) {
   if (FLIGHT.length > 150) FLIGHT.shift();
 }
 function flightReport() {
-  const lines = [`JARVIS FLIGHT REPORT · ${document.getElementById("d-version").textContent} · ${new Date().toLocaleString()}`,
+  const lines = [`J.A.R.V.I.S. FLIGHT REPORT · ${document.getElementById("d-version").textContent} · ${new Date().toLocaleString()}`,
     `Device: ${navigator.userAgent}`, `Mode: ${mode} · hearing: ${recog ? hearingMode : "none"} · standalone app: ${isStandalone}`, ""];
   for (const f of FLIGHT) {
     const rest = Object.entries(f).filter(([k]) => k !== "t" && k !== "type").map(([k, v]) => `${k}=${typeof v === "string" ? JSON.stringify(v) : v}`).join(" ");

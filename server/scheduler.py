@@ -21,7 +21,7 @@ def fire_due() -> int:
         for r in due:
             c.execute("UPDATE reminders SET status='fired', fired_utc=? WHERE id=?", (now, r["id"]))
     for r in due:
-        result = push.send("Jarvis", f"Reminder, sir: {r['text']}")
+        result = push.send("J.A.R.V.I.S.", f"Reminder, sir: {r['text']}")
         db.log("reminder fired", f"#{r['id']} {r['text']} -> sent to {result['sent']} of {result['devices']} device(s)")
     return len(due)
 
@@ -56,7 +56,7 @@ async def run_forever() -> None:
                 now = datetime.now(proactive.tools.tz())
                 if not proactive.quiet(now):
                     for text in await asyncio.to_thread(money.alerts):
-                        r = push.send("Jarvis", text)
+                        r = push.send("J.A.R.V.I.S.", text)
                         db.log("money alert", f"{text} -> {r['sent']} device(s)")
         except Exception as e:
             print(f"[money] {type(e).__name__}: {e}", flush=True)
@@ -64,7 +64,7 @@ async def run_forever() -> None:
             from . import rituals
             if not proactive.quiet(datetime.now(proactive.tools.tz())):
                 for text in await asyncio.to_thread(rituals.nudges):
-                    r = push.send("Jarvis", text)
+                    r = push.send("J.A.R.V.I.S.", text)
                     db.log("routine nudge", f"{text} -> {r['sent']} device(s)")
         except Exception as e:
             print(f"[routines] {type(e).__name__}: {e}", flush=True)

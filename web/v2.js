@@ -1,0 +1,440 @@
+// J.A.R.V.I.S. · MK XV glass command center (preview: add ?ui=new to the link; ?ui=old goes back).
+// Builds the new layout around the existing parts (same elements, same live data), so every voice and data feature
+// keeps working exactly as before. Screens can be switched by tap or by voice ("pull up my money"): the new screen
+// flies out of the core. The animation runs on this device while he is already answering, so it never adds a delay.
+(function () {
+  const q = new URLSearchParams(location.search).get("ui");
+  try {
+    if (q === "new") localStorage.setItem("jarvis.ui", "new");
+    if (q === "old") localStorage.removeItem("jarvis.ui");
+  } catch (_) {}
+  let on = q === "new";
+  try { on = on || localStorage.getItem("jarvis.ui") === "new"; } catch (_) {}
+  if (!on) { window.V2 = null; return; }
+  document.body.classList.add("v2");
+
+  const $ = (id) => document.getElementById(id);
+  const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const esc = (t) => { const d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML; };
+  const card = (id) => $(id) && $(id).closest(".card");
+
+  // ---------- icons (stroke, 24 grid) ----------
+  const I = {
+    command: '<circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.2 2.6"/>',
+    vitals: '<polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/>',
+    money: '<path d="M12 2v20"/><path d="M17 5.5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+    training: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+    routines: '<circle cx="12" cy="12" r="9.5"/><polyline points="8 12.5 11 15.5 16.5 9.5"/>',
+    business: '<polyline points="22 6.5 13.5 15 8.5 10 2 16.5"/><polyline points="16 6.5 22 6.5 22 12.5"/>',
+    reports: '<path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><polyline points="14 2.5 14 8 19.5 8"/><path d="M8.5 13h7M8.5 17h7"/>',
+    system: '<rect x="5" y="5" width="14" height="14" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M19 9h3M19 15h3M2 9h3M2 15h3"/>',
+    more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+    weight: '<path d="M4 20h16"/><path d="M6.5 20 8 9h8l1.5 11"/><circle cx="12" cy="6" r="2.5"/>',
+    protein: '<polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2"/>',
+    flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+    faith: '<path d="M12 2.5v19M6.5 8h11"/>',
+    up: '<polyline points="6 14 12 8 18 14"/>', down: '<polyline points="6 10 12 16 18 10"/>',
+    store: '<path d="M3 9.5 4.5 4h15L21 9.5"/><path d="M4 10v10h16V10"/><path d="M9.5 20v-5.5h5V20"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+    play: '<rect x="2.5" y="5" width="19" height="14" rx="4"/><polygon points="10 9 15.5 12 10 15"/>',
+    cart: '<circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21.5 7H6"/>',
+    spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>',
+  };
+  const icon = (n, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || ""}</svg>`;
+
+  // ---------- small charts (inline SVG, drawn from real data only) ----------
+  let gid = 0;
+  function smooth(pts) {  // Catmull-Rom -> Bézier: soft lines like the references, through every real point
+    if (pts.length < 2) return "";
+    let d = `M${pts[0][0]},${pts[0][1]}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+  function line(series, { w = 220, h = 56, color = "var(--v-cyan)", goal = null, area = true, dots = false } = {}) {
+    const vals = series.map((v, i) => [i, v]).filter((p) => p[1] != null);
+    if (vals.length < 2) return `<div class="nochart">Not enough data yet</div>`;
+    let lo = Math.min(...vals.map((p) => p[1])), hi = Math.max(...vals.map((p) => p[1]));
+    if (goal != null && goal <= hi * 1.1 && goal >= lo * 0.9) { lo = Math.min(lo, goal); hi = Math.max(hi, goal); }
+    const pad = (hi - lo) * 0.18 || 1; lo -= pad; hi += pad;
+    const X = (i) => 4 + (i / (series.length - 1)) * (w - 8), Y = (v) => 4 + (1 - (v - lo) / (hi - lo)) * (h - 8);
+    const pts = vals.map(([i, v]) => [X(i), Y(v)]);
+    const d = smooth(pts), id = "g" + (++gid);
+    const last = pts[pts.length - 1];
+    return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".32"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+      ${goal != null && goal >= lo && goal <= hi ? `<line x1="0" x2="${w}" y1="${Y(goal)}" y2="${Y(goal)}" class="goal"/>` : ""}
+      ${area ? `<path d="${d} L${last[0]},${h} L${pts[0][0]},${h} Z" fill="url(#${id})"/>` : ""}
+      <path d="${d}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+      ${dots ? pts.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="1.6" fill="${color}"/>`).join("") : ""}
+    </svg><i class="chart-end" style="--ex:${(last[0] / w) * 100}%;--ey:${(last[1] / h) * 100}%;--c:${color}"></i>`;
+  }
+  function bars(items) {  // protein: one bar per day against the target
+    const max = Math.max(...items.map((b) => b.g), items[0] ? items[0].target || 1 : 1);
+    return `<div class="bars">${items.map((b, i) => `<div class="bar ${b.hit ? "hit" : ""} ${i === items.length - 1 ? "today" : ""}" title="${esc(b.day)}: ${b.g} g">
+      <i style="height:${Math.max(4, (100 * b.g) / max)}%"></i><span>${"SMTWTFS"[new Date(b.day + "T12:00").getDay()]}</span></div>`).join("")}</div>`;
+  }
+  function dotRow(dots) {
+    return `<div class="dots">${dots.map((d, i) => `<i class="${!d.runs ? "off" : d.done ? "on" : i === dots.length - 1 ? "today" : "miss"}" title="${esc(d.day)}"></i>`).join("")}</div>`;
+  }
+  function ring(pct, color = "var(--v-cyan)", inner = "") {
+    return `<div class="vring" style="--p:${Math.max(0, Math.min(100, pct || 0))};--c:${color}"><div>${inner}</div></div>`;
+  }
+  function weekRow(dots) {
+    return `<div class="week">${dots.map((d) => `<div class="wd ${d.done ? "on" : ""} ${d.planned ? "plan" : ""} ${d.future ? "future" : ""}"><i></i><span>${d.d}</span></div>`).join("")}</div>`;
+  }
+  function change(t) {
+    if (!t.change_label) return "";
+    const n = typeof t.change === "number" ? t.change : null;
+    const cls = n == null ? "flat" : n > 0 ? "up" : n < 0 ? "down" : "flat";
+    return `<span class="delta ${cls}">${n != null && n !== 0 ? icon(n > 0 ? "up" : "down", "ic xs") : ""}${esc(t.change_label)}</span>`;
+  }
+
+  // ---------- the shell ----------
+  const VIEWS = [
+    ["command", "Command", "command"], ["vitals", "Vitals", "vitals"], ["money", "Money", "money"],
+    ["training", "Training", "training"], ["routines", "Routines", "routines"], ["business", "Cross Spur", "business"],
+    ["reports", "Reports", "reports"], ["system", "System", "system"],
+  ];
+  const PHONE_TABS = ["command", "vitals", "money", "training"];
+  const hud = $("hud");
+  const shell = h("div", "", ""); shell.id = "v2";
+  const rail = h("nav", "", `
+    <div class="v-brand"><span class="v-logo"></span><div><b>J.A.R.V.I.S.</b><small id="v2-mark"></small></div></div>
+    <div class="v-navlabel">Main</div>
+    <div class="v-nav" role="tablist">${VIEWS.slice(0, 5).map(([v, n, ic]) => `<button data-view="${v}" role="tab">${icon(ic)}<span>${n}</span></button>`).join("")}</div>
+    <div class="v-navlabel">Work</div>
+    <div class="v-nav">${VIEWS.slice(5, 7).map(([v, n, ic]) => `<button data-view="${v}" role="tab">${icon(ic)}<span>${n}</span></button>`).join("")}</div>
+    <div class="v-navlabel">J.A.R.V.I.S.</div>
+    <div class="v-nav">${VIEWS.slice(7).map(([v, n, ic]) => `<button data-view="${v}" role="tab">${icon(ic)}<span>${n}</span></button>`).join("")}</div>
+    <div class="v-railfoot"><div class="v-spend"><div class="v-spend-top"><span>AI this month</span><b id="v2-spend">—</b></div><div class="v-meter"><i id="v2-spend-bar"></i></div></div></div>`);
+  rail.id = "v2-rail";
+  const stage = h("section", ""); stage.id = "v2-stage";
+  const top = h("header", "v-top", `
+    <div class="v-hello"><h1 id="v2-greet">Good evening, sir</h1><p id="v2-sub">—</p></div>
+    <div class="v-topright"><div class="core-mini" id="core-mini" title="Back to the core"></div></div>`);
+  const voiceStrip = h("div", "v-voicestrip"); voiceStrip.id = "v2-voicestrip";
+  const views = h("div", "v-views"); views.id = "v2-views";
+  const dock = h("div", "v-dock"); dock.id = "v2-dock";
+  const tabbar = h("nav", "v-tabbar", PHONE_TABS.map((v) => {
+    const [, n, ic] = VIEWS.find((x) => x[0] === v);
+    return `<button data-view="${v}">${icon(ic)}<span>${n}</span></button>`;
+  }).join("") + `<button data-more>${icon("more")}<span>More</span></button>`);
+  const sheet = h("div", "v-sheet", `<div class="v-sheet-box">${VIEWS.filter(([v]) => !PHONE_TABS.includes(v))
+    .map(([v, n, ic]) => `<button data-view="${v}">${icon(ic)}<span>${n}</span></button>`).join("")}</div>`);
+  sheet.hidden = true;
+  const warp = h("div", "", "<i></i><i></i><i></i>"); warp.id = "v2-warp";
+  stage.append(top, voiceStrip, views, dock);
+  shell.append(rail, stage);
+  document.body.append(shell, tabbar, sheet, warp);
+
+  // status pill and mic toggle live top-right
+  const topRight = top.querySelector(".v-topright");
+  topRight.prepend($("status"));
+  topRight.append($("wake-toggle"));
+  // the command bar: type field + setup pill at the bottom of the stage
+  dock.append($("type-form"), $("setup-pill"), $("setup-menu"));
+  $("type-input").placeholder = "Ask J.A.R.V.I.S. or type…";
+
+  // the core: one canvas, flown between the big slot on Command and the small one top-right
+  const core = h("div", ""); core.id = "v2-core";
+  core.append($("orb"));
+  document.body.append(core);
+  const voice = h("div", "v-voice"); voice.id = "v2-voice";
+  voice.append($("hearing"), $("caption-you"), $("caption-jarvis"), $("receipts"));
+
+  // ---------- views ----------
+  const V = {};
+  const view = (name, html) => { const s = h("section", "v-view", html); s.dataset.view = name; s.hidden = true; views.append(s); V[name] = s; return s; };
+  const slot = (id) => V && document.getElementById(id);
+
+  view("command", `
+    <div class="grid cmd">
+      <div class="glass hero" id="v2-hero">
+        <div class="hero-core"><div class="core-slot" id="core-slot"></div></div>
+        <div class="hero-side">
+          <div class="eyebrow">${icon("spark", "ic xs")} Today's one thing</div>
+          <div class="hero-one" id="v2-one">Not set yet. Tell J.A.R.V.I.S. what matters most today.</div>
+          <div class="hero-chips" id="v2-chips"></div>
+          <div id="v2-voice-home"></div>
+        </div>
+      </div>
+      <div class="stack" id="cmd-side"></div>
+      <div class="tiles four" id="cmd-tiles"></div>
+      <div class="cols three" id="cmd-low"></div>
+    </div>`);
+  view("vitals", `
+    <div class="v-head"><h2>Vitals</h2><p>The six numbers that show whether you're becoming the man you described.</p></div>
+    <div class="grid vit"><div class="tiles six" id="vit-tiles"></div>
+      <div class="stack"><div class="glass panel" id="vit-dir"></div><div class="glass panel" id="vit-ai"></div></div></div>`);
+  view("money", `
+    <div class="v-head"><h2>Money</h2><p>Read-only from your bank. J.A.R.V.I.S. can see it, never move it.</p></div>
+    <div class="grid money"><div class="glass panel big" id="money-hero"></div><div class="stack" id="money-side"></div></div>`);
+  view("training", `
+    <div class="v-head"><h2>Training</h2><p id="tr-sub">Lean bulk to 170 · the Batman split</p></div>
+    <div class="grid train"><div class="stack" id="tr-a"></div><div class="glass panel big" id="tr-weight"></div><div class="stack" id="tr-b"></div></div>`);
+  view("routines", `
+    <div class="v-head"><h2>Routines</h2><p>A man of intention: the reps that build him.</p></div>
+    <div class="grid rout"><div class="stack" id="rt-a"></div><div class="stack" id="rt-b"></div></div>`);
+  view("business", `
+    <div class="v-head"><h2>Cross Spur Co.</h2><p>Growth and sales, live from your store and platforms.</p></div>
+    <div class="glass panel biz-hero"><div class="biz-icon">${icon("store", "ic lg")}</div>
+      <div><h3>Not connected yet</h3><p>No store or platform is connected, so there are no live numbers here, and J.A.R.V.I.S. won't
+      make any up. Next step (MK XV-b): tell him which platforms you post on and where the store runs, and these tiles fill in.</p></div></div>
+    <div class="tiles four ghost">${[["cart", "Sales this month", "Store"], ["store", "Orders", "Store"], ["users", "Followers", "Instagram · TikTok"], ["play", "Views this week", "YouTube · TikTok"]]
+      .map(([ic, t, s]) => `<div class="glass tile"><div class="t-top">${icon(ic)}<span>${t}</span></div><div class="t-val">—</div><div class="t-sub">${s} · not connected</div></div>`).join("")}</div>`);
+  view("reports", `
+    <div class="v-head"><h2>Reports</h2><p>Research and plans J.A.R.V.I.S. worked on in the background.</p></div>
+    <div class="grid one" id="rep-a"><div class="glass panel empty-state" id="rep-empty">No reports yet. Ask for deep research or a week plan and it lands here.</div></div>`);
+  view("system", `
+    <div class="v-head"><h2>System</h2><p>The second brain, what J.A.R.V.I.S. has done, and how he's running.</p></div>
+    <div class="grid sys"><div class="stack" id="sys-a"></div><div class="stack" id="sys-b"></div></div>`);
+
+  // Move the existing live cards into the new screens (same elements: all the old updating code keeps working).
+  const move = (el, where) => { if (el && where) where.append(el); };
+  move(card("p-calendar"), $("cmd-side"));
+  move($("c-routine"), $("cmd-side"));
+  move(card("p-reminders"), $("cmd-low"));
+  move(card("p-priorities"), $("cmd-low"));
+  const two = card("p-mail");
+  const split = (id, label, where) => { const c = h("section", "card"); c.append($(id).parentElement); where.append(c); return c; };
+  split("p-mail", "Inbox", $("cmd-low"));
+  const trCard = split("p-training", "Training", h("div"));
+  if (two) two.remove();
+  const holder = h("div"); holder.hidden = true; holder.append(card("p-money")); document.body.append(holder);
+  move(card("p-kcal"), $("tr-b"));
+  move(card("p-overdue"), $("rt-b"));
+  move($("c-reports"), $("rep-a"));
+  move(card("p-log"), $("sys-a"));
+  const diag = document.querySelector(".card.diag");
+  move(diag, $("sys-b"));
+  if (diag) diag.open = true;
+  const brainCard = h("section", "glass panel", `<div class="p-head">${icon("reports")}<span>Second brain</span></div><div id="v2-vault" class="muted">—</div>`);
+  $("sys-a").prepend(brainCard);
+  fetch("/api/health").then((r) => r.json()).then((hh) => {
+    const v = hh.vault || {};
+    $("v2-vault").innerHTML = !v.connected ? "Not connected." : v.problem ? '<span class="warnline">⚠ ' + esc(v.problem) + "</span>"
+      : "Obsidian vault connected · synced " + (v.last_sync_min_ago == null ? "—" : v.last_sync_min_ago < 2 ? "just now" : v.last_sync_min_ago + " min ago");
+  }).catch(() => {});
+  const sysTools = h("section", "card", `<div class="label">Look</div>
+    <button class="chip wide" id="v2-classic">Switch back to the classic look</button>`);
+  $("sys-b").append(sysTools);
+  $("v2-classic").addEventListener("click", () => { try { localStorage.removeItem("jarvis.ui"); } catch (_) {} location.href = "/?ui=old"; });
+  hud.hidden = true;
+
+  // ---------- data: vitals and the parts of the dashboard the new screens draw ----------
+  let VIT = null, DASH = null;
+  function tileHTML(t, size = "") {
+    const ic = { weight: "weight", training: "training", protein: "protein", routine: "flame", faith: "faith", money: "money" }[t.key] || "vitals";
+    if (t.empty) return `<div class="glass tile ${size} t-${t.key} is-empty"><div class="t-top">${icon(ic)}<span>${esc(t.title)}</span></div>
+      <div class="t-empty">${esc(t.empty)}</div></div>`;
+    let viz = "";
+    if (t.key === "weight") viz = line(t.series, { goal: t.goal, color: "var(--v-cyan)" });
+    else if (t.key === "money") viz = line(t.series, { color: "var(--v-teal)" });
+    else if (t.key === "protein") viz = bars(t.bars.map((b) => ({ ...b, target: t.target })));
+    else if (t.key === "routine" || t.key === "faith") viz = dotRow(t.dots);
+    else if (t.key === "training") viz = weekRow(t.week_dots);
+    return `<div class="glass tile ${size} t-${t.key}${t.stale ? " stale" : ""}">
+      <div class="t-top">${icon(ic)}<span>${esc(t.title)}</span>${t.stale ? '<em class="badge">stale</em>' : ""}</div>
+      <div class="t-row"><div class="t-val">${esc(t.value)}<small>${esc(t.unit || "")}</small></div>${t.stale ? "" : change(t)}</div>
+      <div class="t-viz">${viz}</div>
+      <div class="t-sub">${esc(t.sub || "")}${t.approx ? " · approximate history" : ""}</div></div>`;
+  }
+  function bankNote() {
+    const d = DASH && DASH.money;
+    if (!d) return "";
+    return d.problem ? ' · <span class="warnline">⚠ the bank needs attention</span>' : d.as_of ? " · bank data " + esc(d.as_of) : "";
+  }
+  const T = (k) => VIT && VIT.tiles.find((t) => t.key === k);
+
+  function renderVitals() {
+    if (!VIT) return;
+    $("vit-tiles").innerHTML = VIT.tiles.map((t) => tileHTML(t)).join("");
+    $("cmd-tiles").innerHTML = ["weight", "training", "protein", "money"].map((k) => T(k) && tileHTML(T(k), "sm")).join("");
+    const dir = VIT.directives || [];
+    $("vit-dir").innerHTML = `<div class="p-head">${icon("spark")}<span>Directives · this week</span></div>` + (dir.length
+      ? `<ol class="directives">${dir.map((d, i) => `<li><b>0${i + 1}</b><span>${esc(d)}</span></li>`).join("")}</ol>`
+      : `<div class="muted">Set in your Sunday check-in.</div>`);
+    const ai = VIT.ai;
+    $("vit-ai").innerHTML = `<div class="p-head">${icon("system")}<span>AI spend</span></div>
+      <div class="ai-row">${ring(ai.pct, ai.pct > 80 ? "var(--v-amber)" : "var(--v-cyan)", `<b>${ai.pct}%</b>`)}
+      <div><div class="big-num">$${ai.used.toFixed(2)}</div><div class="muted">of your $${ai.cap.toFixed(0)} monthly cap</div></div></div>`;
+    $("v2-spend").textContent = `$${ai.used.toFixed(2)} / $${ai.cap.toFixed(0)}`;
+    $("v2-spend-bar").style.width = ai.pct + "%";
+    // Money screen
+    const m = T("money");
+    $("money-hero").innerHTML = !m || m.empty ? `<div class="empty-state">${esc(m ? m.empty : "Bank not connected.")}</div>`
+      : `<div class="p-head">${icon("money")}<span>Spendable now</span>${change(m)}</div>
+         <div class="hero-num">${esc(m.value)}</div><div class="muted">${esc(m.sub)}${bankNote()}</div>
+         <div class="big-chart">${line(m.series, { w: 640, h: 170, color: "var(--v-teal)" })}</div>
+         <div class="axis"><span>30 days ago</span><span>today</span></div>
+         <div class="muted tiny">History is rebuilt from your transactions, so it's approximate.</div>`;
+    let bills = $("v2-bills");
+    if (!bills) { bills = h("section", "glass panel"); bills.id = "v2-bills"; $("money-side").prepend(bills); }
+    const b = (m && m.bills_soon) || [];
+    bills.innerHTML = `<div class="p-head">${icon("reports")}<span>Bills in the next 7 days</span></div>` + (b.length
+      ? `<ol class="rows">${b.map((x) => `<li><span>${esc(x.name)}</span><b>$${Number(x.amount).toLocaleString()}</b><em>${esc(x.due)}</em></li>`).join("")}</ol>`
+      : `<div class="muted">Nothing due this week.</div>`);
+    // Training screen
+    const w = T("weight"), tr = T("training"), pr = T("protein");
+    $("tr-weight").innerHTML = !w || w.empty ? `<div class="empty-state">${esc(w ? w.empty : "")}</div>`
+      : `<div class="p-head">${icon("weight")}<span>Weight → ${w.goal} lb</span>${change(w)}</div>
+         <div class="hero-num">${esc(w.value)}<small> lb</small></div><div class="muted">${esc(w.sub)}</div>
+         <div class="big-chart">${line(w.series, { w: 640, h: 170, goal: w.goal, dots: true })}</div>
+         <div class="axis"><span>30 days ago</span><span>goal line ${w.goal} lb</span><span>today</span></div>`;
+    let trA = $("v2-trweek");
+    if (!trA) { trA = h("section", "glass panel"); trA.id = "v2-trweek"; $("tr-a").prepend(trA); $("tr-a").append(trCard); }
+    trA.innerHTML = tr && !tr.empty ? `<div class="p-head">${icon("training")}<span>This week</span>${change(tr)}</div>
+      <div class="hero-num sm">${esc(tr.value)}<small> ${esc(tr.unit)} sessions</small></div>${weekRow(tr.week_dots)}
+      <div class="muted">${esc(tr.sub)}</div>` : "";
+    let prC = $("v2-protein");
+    if (!prC) { prC = h("section", "glass panel"); prC.id = "v2-protein"; $("tr-b").append(prC); }
+    prC.innerHTML = pr && !pr.empty ? `<div class="p-head">${icon("protein")}<span>Protein · ${pr.target} g target</span>${change(pr)}</div>
+      ${bars(pr.bars.map((x) => ({ ...x, target: pr.target })))}<div class="muted">${esc(pr.value)} of 7 days hit</div>` : "";
+    // Routines screen
+    const r = T("routine"), f = T("faith");
+    let rtA = $("v2-rtstreaks");
+    if (!rtA) { rtA = h("div", "tiles two"); rtA.id = "v2-rtstreaks"; $("rt-a").append(rtA); }
+    rtA.innerHTML = [r, f].filter(Boolean).map((t) => tileHTML(t)).join("");
+    // Command hero chips
+    const chips = [];
+    if (r && !r.empty) chips.push(`<span class="chip-g gold">${icon("flame", "ic xs")} ${esc(r.value)}-day routine streak</span>`);
+    if (f && !f.empty && f.value !== "0") chips.push(`<span class="chip-g">${icon("faith", "ic xs")} ${esc(f.value)} days in the Word</span>`);
+    if (tr && !tr.empty) chips.push(`<span class="chip-g">${icon("training", "ic xs")} ${esc(tr.value)} ${esc(tr.unit)} sessions</span>`);
+    $("v2-chips").innerHTML = chips.join("");
+  }
+
+  function renderDash() {
+    if (!DASH) return;
+    const rt = DASH.routine, o = rt && rt.one_thing;
+    $("v2-one").innerHTML = o ? esc(o.text) + (o.done === true ? ' <span class="ok">· done ✓</span>' : o.done === false ? ' <span class="miss">· missed</span>' : "")
+      : "Not set yet. Tell J.A.R.V.I.S. what matters most today.";
+    $("rep-empty").hidden = !!(DASH.reports && DASH.reports.length);
+  }
+
+  async function refresh() {
+    try { VIT = await (await fetch("/api/vitals")).json(); renderVitals(); } catch (_) {}
+    try { DASH = await (await fetch("/api/dashboard")).json(); renderDash(); renderVitals(); } catch (_) {}
+  }
+
+  // ---------- the core: fly it to the right slot ----------
+  let view_ = null;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  function coreTarget() { return view_ === "command" ? $("core-slot") : $("core-mini"); }
+  function placeCore(animate) {
+    const t = coreTarget();
+    if (!t) return;
+    const r = t.getBoundingClientRect();
+    const before = core.getBoundingClientRect();
+    Object.assign(core.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+    core.classList.toggle("mini", view_ !== "command");
+    // on Command the core scrolls with the page: hide the part that has scrolled out of view
+    const vr = views.getBoundingClientRect();
+    core.style.clipPath = view_ === "command"
+      ? `inset(${Math.max(0, vr.top - r.top)}px 0 ${Math.max(0, r.bottom - vr.bottom)}px 0)` : "";
+    if (animate && before.width && !reduce.matches) {
+      const sx = before.width / r.width, dx = before.left - r.left, dy = before.top - r.top;
+      core.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${sx})` }, { transform: "none" }],
+        { duration: 620, easing: "cubic-bezier(.2,.8,.2,1)" });
+    }
+  }
+  // keep the voice captions with the core: under it on Command, in a slim strip on the other screens
+  function placeVoice() {
+    const home = view_ === "command" ? $("v2-voice-home") : voiceStrip;
+    if (voice.parentElement !== home) home.append(voice);
+    voiceStrip.classList.toggle("on", view_ !== "command");
+  }
+  // the routine card sits on Command and moves to Routines when that screen is open
+  function placeShared() {
+    const rc = $("c-routine");
+    if (view_ === "routines") $("rt-a").prepend(rc); else $("cmd-side").append(rc);
+  }
+
+  function setActive(name) {
+    view_ = name;
+    for (const [k, s] of Object.entries(V)) s.hidden = k !== name;
+    document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === name && b.tagName === "BUTTON"));
+    tabbar.querySelector("[data-more]").classList.toggle("on", !PHONE_TABS.includes(name));
+    document.body.dataset.view = name;
+    placeShared(); placeVoice();
+    views.scrollTop = 0;
+  }
+
+  // "Inside the core, then boom": a bloom opens from the core, the old screen falls into it, the new one arrives.
+  let warpToken = 0;
+  function go(name, how = "tap") {
+    if (!V[name] || name === view_) { if (name === view_) pulse(); return; }
+    sheet.hidden = true;
+    const quick = reduce.matches;
+    const c = core.getBoundingClientRect();
+    const x = c.left + c.width / 2, y = c.top + c.height / 2;
+    warp.style.setProperty("--x", x + "px");
+    warp.style.setProperty("--y", y + "px");
+    if (quick) { setActive(name); placeCore(false); arrive(); return; }
+    // 1. into the core: the light opens out of it and the old screen falls in (0.3 s)
+    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 40;
+    warp.getAnimations().forEach((a) => a.cancel());
+    const token = ++warpToken;
+    const inA = warp.animate([{ opacity: 0.2, clipPath: `circle(${c.width * 0.3}px at ${x}px ${y}px)` },
+                  { opacity: 1, clipPath: `circle(${far}px at ${x}px ${y}px)` }],
+      { duration: 300, easing: "cubic-bezier(.6,0,.9,.5)", fill: "forwards" });
+    views.animate([{ transform: "scale(1)", filter: "blur(0)", opacity: 1 }, { transform: "scale(0.9)", filter: "blur(12px)", opacity: 0 }],
+      { duration: 300, easing: "cubic-bezier(.55,0,.8,.4)", fill: "forwards" });
+    core.animate([{ filter: "brightness(1)" }, { filter: "brightness(2) drop-shadow(0 0 40px rgba(140,230,255,.9))" }],
+      { duration: 300, fill: "forwards" });
+    // the "boom" starts when the light has fully opened (a slow device just takes a moment longer; speech never waits)
+    Promise.race([inA.finished, new Promise((r) => setTimeout(r, 700))]).catch(() => {}).then(() => {
+      if (token !== warpToken) return;
+      // 2. boom: the new screen is already behind the light; the light fades and the rings ring out
+      views.getAnimations().forEach((a) => a.cancel());
+      core.getAnimations().forEach((a) => a.cancel());
+      setActive(name);
+      placeCore(true);
+      warp.getAnimations().forEach((a) => a.cancel());
+      warp.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+      warp.querySelectorAll("i").forEach((ring, k) => ring.animate(
+        [{ opacity: 0.95, transform: "scale(0.6)" }, { opacity: 0, transform: "scale(28)" }],
+        { duration: 900, delay: k * 80, easing: "cubic-bezier(.15,.7,.2,1)", fill: "both" }));
+      arrive();
+    });
+  }
+  function arrive() {
+    const items = V[view_].querySelectorAll(".glass, .card, .v-head");
+    items.forEach((el, i) => el.style.setProperty("--i", Math.min(i, 10)));
+    document.body.classList.remove("v-arrive"); void document.body.offsetWidth; document.body.classList.add("v-arrive");
+    setTimeout(() => document.body.classList.remove("v-arrive"), 1100);
+  }
+  function pulse() { core.classList.remove("pulse"); void core.offsetWidth; core.classList.add("pulse"); }
+
+  // taps
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-view]");
+    if (b && b.tagName === "BUTTON") { e.stopPropagation(); go(b.dataset.view); return; }
+    if (e.target.closest("[data-more]")) { e.stopPropagation(); sheet.hidden = !sheet.hidden; return; }
+    if (!sheet.hidden && !e.target.closest(".v-sheet-box")) sheet.hidden = true;
+  });
+  $("core-mini").addEventListener("click", () => go("command"));
+  addEventListener("resize", () => placeCore(false));
+  views.addEventListener("scroll", () => { if (view_ === "command") placeCore(false); }, { passive: true });
+  new ResizeObserver(() => placeCore(false)).observe(views);
+
+  // greeting + date line
+  function tick() {
+    const n = new Date(), hr = n.getHours();
+    $("v2-greet").textContent = (hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening") + ", sir";
+    $("v2-sub").textContent = n.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }) + " · "
+      + n.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  tick(); setInterval(tick, 15000);
+  const mk = () => { const m = $("mark").textContent; if (m) $("v2-mark").textContent = m; };
+  new MutationObserver(mk).observe($("mark"), { childList: true, characterData: true, subtree: true }); mk();
+
+  setActive("command");
+  requestAnimationFrame(() => placeCore(false));
+  refresh(); setInterval(refresh, 60000);
+
+  window.V2 = { go, refresh, current: () => view_ };
+})();

@@ -40,6 +40,7 @@
     canvas.width = r.width * dpr; canvas.height = r.height * dpr;
   }
   addEventListener("resize", resize); resize();
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);  // the core changes size when it moves between screens
   // A gentle lean toward the pointer (computer) or the way the phone is held: depth, like a real object.
   addEventListener("pointermove", (e) => { aimX = (e.clientX / innerWidth - 0.5) * 0.5; aimY = (e.clientY / innerHeight - 0.5) * 0.35; });
   addEventListener("deviceorientation", (e) => {

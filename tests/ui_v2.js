@@ -1,0 +1,68 @@
+// MK XV glass command center (preview ?ui=new): screens switch by voice (tier-1 "view" event and the brain's show_screen
+// tool), by tap on the rail and the phone tab bar; the classic look stays the default without ?ui=new.
+// Needs the server on 127.0.0.1:4700. node tests/ui_v2.js
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  const errs = [], fails = [];
+  const check = (ok, what) => { if (!ok) fails.push(what); };
+  const fake = async (ctx) => {
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(e.message));
+    let reply = '';
+    await p.route('**/api/chat', r => r.fulfill({ status: 200, contentType: 'text/event-stream', body: reply }));
+    await p.addInitScript(() => {
+      class FakeSR { constructor() { window.__sr = this; this.results = []; } start() {} stop() { this.onend && this.onend(); } }
+      window.webkitSpeechRecognition = FakeSR; window.SpeechRecognition = FakeSR;
+      window.__say = (text) => { const sr = window.__sr; const r = [{ transcript: text }]; r.isFinal = true; sr.results.push(r);
+        sr.onresult({ resultIndex: 0, results: sr.results }); };
+    });
+    return { p, setReply: (x) => { reply = x; } };
+  };
+  const done = 'data: {"type":"done","fast":false,"month_usd":0,"usage":{"input":1,"output":1,"cache_read":0}}\n\n';
+
+  // 1. classic look is still the default
+  { const { p } = await fake(await b.newContext());
+    await p.goto('http://127.0.0.1:4700/'); await p.click('#boot'); await p.waitForTimeout(1500);
+    check(!(await p.evaluate(() => document.body.classList.contains('v2'))), 'classic is default');
+    check(await p.evaluate(() => document.title) === 'J.A.R.V.I.S.', 'title J.A.R.V.I.S.'); }
+
+  // 2. desktop: voice + tool + tap
+  { const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+    const { p, setReply } = await fake(ctx);
+    await p.goto('http://127.0.0.1:4700/?ui=new'); await p.click('#boot'); await p.waitForTimeout(2500);
+    check(await p.evaluate(() => window.V2 && window.V2.current() === 'command'), 'starts on command');
+    setReply('data: {"type":"view","view":"money"}\n\ndata: {"type":"sentence","text":"Your finances, sir."}\n\n' + done);
+    await p.evaluate(() => window.__say('jarvis pull up my money')); await p.waitForTimeout(3500);
+    check(await p.evaluate(() => window.V2.current()) === 'money', 'voice view event -> money');
+    check(await p.evaluate(() => !document.querySelector('[data-view="money"].v-view').hidden), 'money screen visible');
+    setReply('data: {"type":"action","tool":"show_screen","ok":true,"result":{"ok":true,"screen":"business"}}\n\ndata: {"type":"sentence","text":"Cross Spur, sir."}\n\n' + done);
+    await p.evaluate(() => window.__say('jarvis pull up cross spur and tell me something')); await p.waitForTimeout(3500);
+    check(await p.evaluate(() => window.V2.current()) === 'business', 'show_screen tool -> business');
+    await p.click('#v2-rail [data-view="vitals"]'); await p.waitForTimeout(1500);
+    check(await p.evaluate(() => window.V2.current()) === 'vitals', 'rail tap -> vitals');
+    check(await p.evaluate(() => document.querySelectorAll('#vit-tiles .tile').length) === 6, 'six vitals tiles');
+    const rep = await p.evaluate(() => flightReport());
+    check(/screen view="money"/.test(rep) && /screen view="business"/.test(rep), 'flight report logs screens');
+    check(rep.startsWith('J.A.R.V.I.S. FLIGHT REPORT'), 'flight report name');
+    const core = await p.evaluate(() => { const r = document.getElementById('v2-core').getBoundingClientRect(); return r.width; });
+    check(core > 20 && core < 80, 'core is mini off Command'); }
+
+  // 3. phone: tab bar + More sheet
+  { const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+    const { p } = await fake(ctx);
+    await p.goto('http://127.0.0.1:4700/?ui=new'); await p.click('#boot'); await p.waitForTimeout(2500);
+    check(await p.isVisible('.v-tabbar'), 'phone tab bar visible');
+    check(!(await p.isVisible('#v2-rail')), 'rail hidden on phone');
+    await p.tap('.v-tabbar [data-view="training"]'); await p.waitForTimeout(1500);
+    check(await p.evaluate(() => window.V2.current()) === 'training', 'tab -> training');
+    await p.tap('.v-tabbar [data-more]'); await p.waitForTimeout(300);
+    await p.tap('.v-sheet [data-view="routines"]'); await p.waitForTimeout(1500);
+    check(await p.evaluate(() => window.V2.current()) === 'routines', 'more -> routines');
+    const over = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+    check(!over, 'no sideways scroll on phone'); }
+
+  console.log(fails.length ? 'FAIL: ' + fails.join('; ') : 'glass UI: voice, tool, rail, tabs, classic default: OK');
+  console.log('errors:', errs.length || fails.length ? errs.concat(fails) : 'none'); await b.close();
+})();

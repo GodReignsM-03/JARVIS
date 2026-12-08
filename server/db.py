@@ -1,12 +1,14 @@
 """Jarvis's records: one SQLite file on the server (data/jarvis.db). Backed up nightly (phase 1 backups)."""
+import os
 import sqlite3
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 
 from . import config
 
-DB_FILE = config.ROOT / "data" / "jarvis.db"
+DB_FILE = Path(os.environ["JARVIS_DB"]) if os.environ.get("JARVIS_DB") else config.ROOT / "data" / "jarvis.db"  # JARVIS_DB: test copies only
 _lock = threading.RLock()  # re-entrant: a tool may read a setting while it holds a connection
 
 SCHEMA = """

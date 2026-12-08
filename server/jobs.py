@@ -226,7 +226,7 @@ async def run_job(job: dict) -> None:
                       (title, summary, body, round(cost, 4), db.now_utc(), jid))
         db.log("job done", f"#{jid} {title} (${cost:.2f})")
         from . import push, vault
-        push.send("Jarvis", f"Your report is ready, sir: {title}")
+        push.send("J.A.R.V.I.S.", f"Your report is ready, sir: {title}")
         vault._later_sync()  # into outputs/ within a minute
     except Exception as e:
         with db.conn() as c:

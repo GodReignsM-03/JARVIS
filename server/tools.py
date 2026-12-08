@@ -351,6 +351,11 @@ from . import weekly  # noqa: E402
 TOOLS += weekly.TOOLS
 HANDLERS.update(weekly.HANDLERS)
 
+# MK XV: vitals and screens he can ask for
+from . import vitals as _vitals  # noqa: E402
+TOOLS += _vitals.TOOLS
+HANDLERS.update(_vitals.HANDLERS)
+
 
 def run(name: str, args: dict) -> dict:
     fn = HANDLERS.get(name)

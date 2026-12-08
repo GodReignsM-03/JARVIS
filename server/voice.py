@@ -59,6 +59,7 @@ def speak(text: str, tone: str = DEFAULT_TONE) -> bytes:
     if not load():
         raise RuntimeError("voice model not installed")
     import re
+    text = re.sub(r"J\.\s?A\.\s?R\.\s?V\.\s?I\.\s?S\.?", "Jarvis", text)  # written J.A.R.V.I.S., always said "Jarvis"
     clean = re.sub(r"\s*(\.\.\.|…|—|–)\s*", ", ", text).strip(" ,")  # no dramatic silences
     t0 = time.monotonic()
     audio, sr = _engine.create(clean or text, voice=_style, speed=SPEED, lang="en-gb")

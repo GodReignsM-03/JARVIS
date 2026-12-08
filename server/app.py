@@ -19,6 +19,8 @@ STATIC = {  # explicit allowlist: nothing else is ever served
     "/app.js": ("app.js", "text/javascript"),
     "/orb.js": ("orb.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
+    "/v2.css": ("v2.css", "text/css"),
+    "/v2.js": ("v2.js", "text/javascript"),
     "/sw.js": ("sw.js", "text/javascript"),
     "/manifest.json": ("manifest.json", "application/manifest+json"),
     "/icon-192.png": ("icon-192.png", "image/png"),
@@ -113,6 +115,13 @@ async def dashboard():
                 "money": money.dashboard(), "money_connected": money.connected(), "routine": rituals.dashboard(),
                 "reports": jobs.dashboard(), "vault_connected": _vault_connected()}
     return await asyncio.to_thread(build)
+
+
+@app.get("/api/vitals")
+async def vitals_api():
+    """MK XV: his six vitals with trends, from his own data."""
+    from . import vitals
+    return await asyncio.to_thread(vitals.all_vitals)
 
 
 @app.get("/api/calendar/script")
@@ -326,11 +335,14 @@ async def warm_up():
         for line in ["Hello, sir.", "Yes, sir?"]:
             await asyncio.to_thread(voice.speak, line)
 
+        from . import router
+        nav_lines = [p for line in router._NAV_SAY.values() for p in brain._instant_pieces(line)]  # screen switches: instant voice
+
         async def premake():  # common lines, made in the background (through the voice queue) so startup stays quick
             for line in ["Very good, sir.", "Understood, sir.", "You're welcome, sir.", "Let me look into that, sir.",
                          "Let me lay out your day, sir.", "Let me pull up your week, sir.", "Adding those now, sir.",
                          "Removing those now, sir.", "Counting those now, sir.", "Clearing those now, sir.",
-                         "Saving those now, sir.", "Good morning, sir.", "Good night, sir."]:
+                         "Saving those now, sir.", "Good morning, sir.", "Good night, sir."] + nav_lines:
                 async with _tts_lock:
                     await asyncio.to_thread(voice.speak, line)
                 await asyncio.sleep(0.5)

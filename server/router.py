@@ -249,6 +249,7 @@ INTENTS = [
     (re.compile(Q + r"(what(?:'s|s| is) (my|today'?s) workout|what am i (training|lifting|hitting) today|what(?:'s|s| is) my workout (for )?today)"), _workout),
     (re.compile(Q + r"(what are my reminders|what reminders do i have|do i have any reminders|any reminders)"), _reminders),
     (re.compile(Q + r"what(?:'s|s| is) (my|today'?s) one thing"), _one_thing),
+    (re.compile(Q + r"(how are my vitals|how(?:'s|s| is| are) my (vitals|numbers|stats)( looking)?|vitals (check|report|update))"), lambda: _vitals()),
     (re.compile(Q + r"what time is it"), _clock),
     (re.compile(Q + r"(what(?:'s|s| is) (the|today'?s) date|what day is (it|today))"), _date),
 ]
@@ -269,6 +270,58 @@ def instant(text: str) -> str | None:
                 print(f"[router] {fn.__name__}: {type(e).__name__}: {e}", flush=True)
                 return None
     return None
+
+
+# ---------- MK XV: "pull up my money" switches the screen with no AI ----------
+_NAV_VERB = r"(?:can you |could you |please |go ahead and )?(?:pull up|bring up|show(?: me)?|open(?: up)?|go to|take me to|" \
+            r"switch to|navigate to|load(?: up)?|let me see|put up|jump to|back to|go back to|take me back to|return to)"
+_NAV = [
+    ("business", r"(?:(?:the )?(?:analytics|numbers|stats|growth|sales|dashboard|metrics) (?:on|for|of|from) )?(?:cross ?spurs?(?: co(?:mpany)?\.?)?(?:'s)?(?: (?:analytics|numbers|stats|growth|sales|store|shop|dashboard))?|"
+                 r"(?:my |the )?(?:business|store|shop|sales|analytics|growth|followers|socials?|social media)(?: analytics| numbers| stats)?)"),
+    ("vitals", r"(?:my |the |system )*vitals|(?:my )?(?:stats|numbers|scorecard)"),
+    ("money", r"(?:my |the )?(?:money|finances?|bank(?: account)?s?|accounts|budget|spending|wallet)"),
+    ("training", r"(?:my |the )?(?:training|workouts?|gym|fitness|lifting|weight|fuel|nutrition|diet|macros)"),
+    ("routines", r"(?:my |the )?(?:routines?|habits|(?:morning|evening|night|grooming) routine|streaks?|checklists?)"),
+    ("reports", r"(?:my |the )?(?:reports?|research)"),
+    ("system", r"(?:my |the )?(?:system|systems|settings|diagnostics|setup|second brain|vault|brain|activity(?: log)?)"),
+    ("command", r"(?:the )?(?:core|home|command(?: center| centre)?|main (?:screen|page|dashboard)|dashboard|start)"),
+]
+_NAV_TAIL = r"(?: (?:screen|page|tab|panel|view|dashboard|section))?(?: for me)?(?: please)?(?: jarvis)?(?: sir)?"
+_NAV_SAY = {
+    "command": "Back to the core, sir.", "vitals": "Your vitals, sir.", "money": "Your finances, sir.",
+    "training": "Training, sir.", "routines": "Your routines, sir.", "reports": "Your reports, sir.",
+    "system": "Systems, sir.",
+    "business": "Cross Spur, sir. The store and accounts aren't connected yet, so there's nothing live on it.",
+}
+_NAV_RES = [(v, re.compile(r"^(?:hey |ok |okay )?(?:jarvis,? )?" + _NAV_VERB + r" (?:the |my )?" + pat + _NAV_TAIL + r"$"))
+            for v, pat in _NAV]
+
+
+def navigate(text: str) -> tuple[str, str] | None:
+    """A request that only asks to see a screen: (screen, short spoken line). Anything more goes to Opus (show_screen)."""
+    t = re.sub(r"\s+", " ", text.lower().strip().replace("’", "'")).rstrip(" ?.!")
+    t = re.sub(r"[,]", "", t)
+    for v, rx in _NAV_RES:
+        if rx.match(t):
+            say = _NAV_SAY[v]
+            if v == "business":
+                from . import vitals
+                if vitals.business_connected():
+                    say = "Cross Spur, sir."
+            return v, say
+    return None
+
+
+_VITALS_Q = re.compile(r"\bvitals\b|how(?:'s|s| is| are) my (?:numbers|stats)")
+
+
+def is_vitals(text: str) -> bool:
+    return bool(_VITALS_Q.search(text.lower()))
+
+
+def _vitals():
+    from . import vitals
+    return vitals.spoken()
 
 
 # ---------- how hard Opus should think ----------

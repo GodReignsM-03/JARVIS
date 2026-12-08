@@ -56,6 +56,10 @@ VOICE_RULES = """
   projects or reports ("what did I decide about...", "how was my November"); save ideas, decisions and "note this"
   with vault_note. Daily notes and reports are written there automatically. "My notes" / "my journal" / "what
   did I write" means the 'My notes' section of the daily note: vault_read with page 'today' (or 'yesterday'). "Journal: ..." / "add to my journal" -> vault_journal, in his words.
+- His screen: when he asks to pull up, show, open or go to something, call show_screen in the same step as any
+  look-ups (never as a step of its own, never when he only asked a question). Cross Spur's store and accounts aren't
+  connected yet: if he asks for its analytics, show the business screen and say plainly there's no live data yet.
+  Your name is written J.A.R.V.I.S. on his screen; it's said "Jarvis".
 - Big tasks run in the background with start_job: deep research, planning the whole week, a content or launch plan,
   any comparison needing many searches. Say one line ("I'll have that ready in a few minutes, sir; your phone will
   buzz."), start it right away without asking permission (he asked for it; the cost guard asks only near the
@@ -285,9 +289,11 @@ def _instant_pieces(answer: str) -> list[str]:
     return _cap(answer)
 
 
-async def _instant(text: str, answer: str) -> AsyncIterator[dict]:
+async def _instant(text: str, answer: str, view: str | None = None) -> AsyncIterator[dict]:
     """Tier 1: speak the answer and add the exchange to the shared conversation so Opus sees it later."""
     started = time.monotonic()
+    if view:  # the screen flies in first, before a word is spoken
+        yield {"type": "view", "view": view}
     try:
         from . import rituals
         rituals.auto_wake()  # a 5:03 "what time is it" still counts as up at 5
@@ -312,9 +318,14 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
     """Yield events: {"type":"sentence","text":...}, {"type":"action",...}, then {"type":"done", ...} or {"type":"error", ...}."""
     global _fast_ok, _safe_mode, _web_ok, last_error
     from . import router, skills
+    nav = router.navigate(text)
+    if nav:  # "pull up my money": switch the screen, no AI
+        async for ev in _instant(text, nav[1], view=nav[0]):
+            yield ev
+        return
     quick = router.instant(text)
     if quick:  # tier 1: answered from his data, no AI (works even if the AI service is down)
-        async for ev in _instant(text, quick):
+        async for ev in _instant(text, quick, view="vitals" if router.is_vitals(text) else None):
             yield ev
         return
     if config.MODEL not in config.KNOWN_MODELS:

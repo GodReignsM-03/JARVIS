@@ -132,7 +132,7 @@ def run_due(now: datetime | None = None) -> list[str]:
             continue
         text = BUILDERS[name](now)
         if text:
-            result = push.send("Jarvis", text)
+            result = push.send("J.A.R.V.I.S.", text)
             db.log(f"nudge {name}", f"{text} -> {result['sent']} device(s)")
             sent.append(text)
     return sent

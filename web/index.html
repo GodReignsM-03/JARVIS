@@ -6,16 +6,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#04060b">
-  <title>JARVIS</title>
+  <title>J.A.R.V.I.S.</title>
   <link rel="preload" href="/fonts/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/v2.css">
   <link rel="manifest" href="/manifest.json">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
   <div id="hud">
     <header>
-      <div class="brand"><span class="word">JARVIS</span><span id="mark" class="mark"></span></div>
+      <div class="brand"><span class="word">J.A.R.V.I.S.</span><span id="mark" class="mark"></span></div>
       <div class="greet"><h1 id="greet">Good evening, sir</h1><p><span id="s-date">—</span> · <span id="s-time">—</span></p></div>
       <div id="status" class="status">offline</div>
     </header>
@@ -46,7 +47,7 @@
     </aside>
 
     <main>
-      <canvas id="orb" aria-label="Jarvis"></canvas>
+      <canvas id="orb" aria-label="J.A.R.V.I.S."></canvas>
       <div id="hearing" class="hearing"></div>
       <div id="caption-you" class="caption you"></div>
       <div id="caption-jarvis" class="caption jarvis"></div>
@@ -94,7 +95,6 @@
           <dt>Cached</dt><dd id="m-cache">—</dd>
         </dl>
         <button id="flight-copy" class="chip wide">Copy flight report</button>
-        <a id="lv-redownload" class="chip wide" href="/api/laptop-voice.zip" download>Download laptop voice installer</a>
       </details>
     </aside>
 
@@ -202,7 +202,7 @@
           <input id="money-token" type="password" placeholder="setup token" autocomplete="off">
           <button id="money-connect" class="chip">Connect</button></li>
       </ol>
-      <div class="sub">Jarvis can only read balances and transactions. He can't move money or pay anything.</div>
+      <div class="sub">J.A.R.V.I.S. can only read balances and transactions. He can't move money or pay anything.</div>
       <div id="money-msg" class="sub"></div>
       <button id="money-close" class="chip">Close</button>
     </div>
@@ -227,7 +227,7 @@
   <div id="boot" role="button" tabindex="0">
     <div class="boot-inner">
       <div class="boot-ring"></div>
-      <div class="boot-title">JARVIS</div>
+      <div class="boot-title">J.A.R.V.I.S.</div>
       <div id="boot-mark" class="boot-mark"></div>
       <div class="boot-sub">Tap to wake</div>
     </div>
@@ -235,5 +235,6 @@
 
   <script src="/orb.js"></script>
   <script src="/app.js"></script>
+  <script src="/v2.js"></script>
 </body>
 </html>
