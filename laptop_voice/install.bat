@@ -59,8 +59,13 @@ if errorlevel 1 (
 
 rem ---- 6. Start with Windows (hidden) and start now ----
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
-> "%STARTUP%\JarvisVoice.vbs" echo CreateObject("WScript.Shell").Run """%DEST%\venv\Scripts\pythonw.exe"" ""%DEST%\voice_helper.py""", 0, False
+rem The helper runs from its own folder, so the downloaded folder isn't "in use" and can be deleted afterwards.
+> "%STARTUP%\JarvisVoice.vbs" echo Set sh = CreateObject("WScript.Shell")
+>> "%STARTUP%\JarvisVoice.vbs" echo sh.CurrentDirectory = "%DEST%"
+>> "%STARTUP%\JarvisVoice.vbs" echo sh.Run """%DEST%\venv\Scripts\pythonw.exe"" ""%DEST%\voice_helper.py""", 0, False
+pushd "%DEST%"
 wscript "%STARTUP%\JarvisVoice.vbs"
+popd
 
 echo  Starting the voice...
 timeout /t 12 /nobreak >nul
