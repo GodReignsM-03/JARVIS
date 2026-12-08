@@ -55,7 +55,7 @@ VOICE_RULES = """
 - His second brain (Obsidian vault): search it with vault_search for anything about his past, decisions, notes,
   projects or reports ("what did I decide about...", "how was my November"); save ideas, decisions and "note this"
   with vault_note. Daily notes and reports are written there automatically. "My notes" / "my journal" / "what
-  did I write" means the 'My notes' section of the daily note: vault_read with page 'today' (or 'yesterday').
+  did I write" means the 'My notes' section of the daily note: vault_read with page 'today' (or 'yesterday'). "Journal: ..." / "add to my journal" -> vault_journal, in his words.
 - Big tasks run in the background with start_job: deep research, planning the whole week, a content or launch plan,
   any comparison needing many searches. Say one line ("I'll have that ready in a few minutes, sir; your phone will
   buzz."), start it right away without asking permission (he asked for it; the cost guard asks only near the

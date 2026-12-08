@@ -393,6 +393,28 @@ def vault_note(folder: str, title: str, text: str) -> dict:
     return {"ok": True, "page": str(p.relative_to(VAULT))}
 
 
+def vault_journal(text: str) -> dict:
+    """Add a line to today's journal: the 'My notes' section of today's daily note (his space, kept forever)."""
+    if not connected():
+        return {"ok": False, "error": "His vault isn't connected yet."}
+    now = datetime.now(_tz())
+    day = now.strftime("%Y-%m-%d")
+    with _lock:
+        sync()  # his latest phone/laptop edits first, so nothing he typed is lost
+        p = VAULT / "daily-notes" / f"{day}.md"
+        if not p.exists():
+            note = daily_note(day) or "\n".join([f"# {now.strftime('%A, %B %d, %Y').replace(' 0', ' ')}", "",
+                                                  "Tags: #daily", "", MINE, "", ""])
+            _w(f"daily-notes/{day}.md", note)
+        t = p.read_text(encoding="utf-8")
+        if MINE not in t:
+            t = t.rstrip() + f"\n\n{MINE}\n"
+        line = f"- {now.strftime('%I:%M %p').lstrip('0')}: {text.strip()}"
+        p.write_text(t.rstrip() + "\n" + line + "\n", encoding="utf-8")
+    _later_sync()
+    return {"ok": True, "page": f"daily-notes/{day}.md", "added": line}
+
+
 _pending = [0.0]
 
 
@@ -410,6 +432,10 @@ TOOLS = [
                     "'yesterday' opens that day's note, pulling his latest edits first. His journal is the 'My notes' "
                     "section at the bottom of each daily note.",
      "input_schema": _obj({"page": {"type": "string"}}, ["page"])},
+    {"name": "vault_journal", "strict": True,
+     "description": "Add to his journal for today (the 'My notes' section of today's daily note): 'journal: ...', "
+                    "'add to my journal', a reflection, a win, gratitude, how the day went. Keep his words.",
+     "input_schema": _obj({"text": {"type": "string"}}, ["text"])},
     {"name": "vault_note", "strict": True,
      "description": "Write something into his vault: 'note this', 'add to my Cross Spur notes', an idea, a decision. "
                     "folder: inbox (default), projects/Cross Spur, projects/Church, projects/Money, projects/Fitness, wiki.",
