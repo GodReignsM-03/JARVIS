@@ -32,21 +32,27 @@ const { chromium } = require('playwright');
     const { p, setReply } = await fake(ctx);
     await p.goto('http://127.0.0.1:4700/?ui=new'); await p.click('#boot'); await p.waitForTimeout(2500);
     check(await p.evaluate(() => window.V2 && window.V2.current() === 'command'), 'starts on command');
+    check(await p.evaluate(() => document.getElementById('v2-core').getBoundingClientRect().width) > 300, 'the core is big on Command');
     setReply('data: {"type":"view","view":"money"}\n\ndata: {"type":"sentence","text":"Your finances, sir."}\n\n' + done);
-    await p.evaluate(() => window.__say('jarvis pull up my money')); await p.waitForTimeout(3500);
+    await p.evaluate(() => window.__say('jarvis pull up my money')); await p.waitForTimeout(4500);
     check(await p.evaluate(() => window.V2.current()) === 'money', 'voice view event -> money');
     check(await p.evaluate(() => !document.querySelector('[data-view="money"].v-view').hidden), 'money screen visible');
     setReply('data: {"type":"action","tool":"show_screen","ok":true,"result":{"ok":true,"screen":"business"}}\n\ndata: {"type":"sentence","text":"Cross Spur, sir."}\n\n' + done);
-    await p.evaluate(() => window.__say('jarvis pull up cross spur and tell me something')); await p.waitForTimeout(3500);
+    await p.evaluate(() => window.__say('jarvis pull up cross spur and tell me something')); await p.waitForTimeout(4500);
     check(await p.evaluate(() => window.V2.current()) === 'business', 'show_screen tool -> business');
-    await p.click('#v2-rail [data-view="vitals"]'); await p.waitForTimeout(1500);
+    check(!(await p.evaluate(() => document.getElementById('v2').classList.contains('rail-open'))), 'menu closed by default');
+    await p.click('#v2-menu'); await p.waitForTimeout(600);
+    check(await p.isVisible('#v2-rail [data-view="vitals"]'), 'menu opens');
+    await p.click('#v2-rail [data-view="vitals"]'); await p.waitForTimeout(2500);
     check(await p.evaluate(() => window.V2.current()) === 'vitals', 'rail tap -> vitals');
     check(await p.evaluate(() => document.querySelectorAll('#vit-tiles .tile').length) === 6, 'six vitals tiles');
     const rep = await p.evaluate(() => flightReport());
     check(/screen view="money"/.test(rep) && /screen view="business"/.test(rep), 'flight report logs screens');
     check(rep.startsWith('J.A.R.V.I.S. FLIGHT REPORT'), 'flight report name');
     const core = await p.evaluate(() => { const r = document.getElementById('v2-core').getBoundingClientRect(); return r.width; });
-    check(core > 20 && core < 80, 'core is mini off Command'); }
+    check(core > 20 && core < 80, 'core is mini off Command');
+    const buf = await p.evaluate(() => document.getElementById('orb').width);
+    check(buf >= 40, 'mini core draws at full resolution'); }
 
   // 3. phone: tab bar + More sheet
   { const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,

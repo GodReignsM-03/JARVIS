@@ -36,7 +36,8 @@
   let spectrum = null, smoothBins = new Float32Array(64), tiltX = 0, tiltY = 0, aimX = 0, aimY = 0, ringRot = 0, scanRot = 0;
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2), r = canvas.getBoundingClientRect();
+    // layout size, not on-screen size: an animation scaling the core must not shrink the drawing surface
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), r = { width: canvas.clientWidth, height: canvas.clientHeight };
     canvas.width = r.width * dpr; canvas.height = r.height * dpr;
   }
   addEventListener("resize", resize); resize();

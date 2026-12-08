@@ -114,6 +114,7 @@
   rail.id = "v2-rail";
   const stage = h("section", ""); stage.id = "v2-stage";
   const top = h("header", "v-top", `
+    <button class="v-menu" id="v2-menu" aria-label="Menu" aria-expanded="false"><i></i><i></i><i></i></button>
     <div class="v-hello"><h1 id="v2-greet">Good evening, sir</h1><p id="v2-sub">—</p></div>
     <div class="v-topright"><div class="core-mini" id="core-mini" title="Back to the core"></div></div>`);
   const voiceStrip = h("div", "v-voicestrip"); voiceStrip.id = "v2-voicestrip";
@@ -152,19 +153,21 @@
   const slot = (id) => V && document.getElementById(id);
 
   view("command", `
-    <div class="grid cmd">
-      <div class="glass hero" id="v2-hero">
-        <div class="hero-core"><div class="core-slot" id="core-slot"></div></div>
-        <div class="hero-side">
+    <div class="cmd">
+      <div class="cmd-left stack" id="cmd-side"></div>
+      <div class="cmd-center">
+        <div class="core-slot" id="core-slot"></div>
+        <div class="cmd-voice" id="v2-voice-home"></div>
+      </div>
+      <div class="cmd-right stack">
+        <div class="glass panel one-card">
           <div class="eyebrow">${icon("spark", "ic xs")} Today's one thing</div>
           <div class="hero-one" id="v2-one">Not set yet. Tell J.A.R.V.I.S. what matters most today.</div>
           <div class="hero-chips" id="v2-chips"></div>
-          <div id="v2-voice-home"></div>
         </div>
+        <div class="tiles two mini" id="cmd-tiles"></div>
       </div>
-      <div class="stack" id="cmd-side"></div>
-      <div class="tiles four" id="cmd-tiles"></div>
-      <div class="cols three" id="cmd-low"></div>
+      <div class="cmd-low cols three" id="cmd-low"></div>
     </div>`);
   view("vitals", `
     <div class="v-head"><h2>Vitals</h2><p>The six numbers that show whether you're becoming the man you described.</p></div>
@@ -324,7 +327,7 @@
   let view_ = null;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   function coreTarget() { return view_ === "command" ? $("core-slot") : $("core-mini"); }
-  function placeCore(animate) {
+  function placeCore(animate, ms = 620) {
     const t = coreTarget();
     if (!t) return;
     const r = t.getBoundingClientRect();
@@ -337,8 +340,8 @@
       ? `inset(${Math.max(0, vr.top - r.top)}px 0 ${Math.max(0, r.bottom - vr.bottom)}px 0)` : "";
     if (animate && before.width && !reduce.matches) {
       const sx = before.width / r.width, dx = before.left - r.left, dy = before.top - r.top;
-      core.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${sx})` }, { transform: "none" }],
-        { duration: 620, easing: "cubic-bezier(.2,.8,.2,1)" });
+      core.animate([{ transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${sx})` }, { transformOrigin: "0 0", transform: "none" }],
+        { duration: ms, easing: "cubic-bezier(.2,.8,.2,1)" });
     }
   }
   // keep the voice captions with the core: under it on Command, in a slim strip on the other screens
@@ -365,39 +368,78 @@
 
   // "Inside the core, then boom": a bloom opens from the core, the old screen falls into it, the new one arrives.
   let warpToken = 0;
+  // Moving between screens is a camera move through the core:
+  //  - to any screen: we dive INTO the core (it grows past the edges of the screen, everything else rushes by),
+  //    pass through its light, and the new screen comes out of it toward you;
+  //  - back to Command: the screen shrinks back into the core, and the core comes forward to the centre.
+  // It all runs on this device while he is already answering, so it never delays his voice.
   function go(name, how = "tap") {
     if (!V[name] || name === view_) { if (name === view_) pulse(); return; }
     sheet.hidden = true;
-    const quick = reduce.matches;
+    closeRailIfOverlay();
+    const token = ++warpToken;
+    const stop = () => [warp, views, core, ...warp.querySelectorAll("i")].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+    stop();
     const c = core.getBoundingClientRect();
     const x = c.left + c.width / 2, y = c.top + c.height / 2;
     warp.style.setProperty("--x", x + "px");
     warp.style.setProperty("--y", y + "px");
-    if (quick) { setActive(name); placeCore(false); arrive(); return; }
-    // 1. into the core: the light opens out of it and the old screen falls in (0.3 s)
-    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 40;
-    warp.getAnimations().forEach((a) => a.cancel());
-    const token = ++warpToken;
-    const inA = warp.animate([{ opacity: 0.2, clipPath: `circle(${c.width * 0.3}px at ${x}px ${y}px)` },
-                  { opacity: 1, clipPath: `circle(${far}px at ${x}px ${y}px)` }],
-      { duration: 300, easing: "cubic-bezier(.6,0,.9,.5)", fill: "forwards" });
-    views.animate([{ transform: "scale(1)", filter: "blur(0)", opacity: 1 }, { transform: "scale(0.9)", filter: "blur(12px)", opacity: 0 }],
-      { duration: 300, easing: "cubic-bezier(.55,0,.8,.4)", fill: "forwards" });
-    core.animate([{ filter: "brightness(1)" }, { filter: "brightness(2) drop-shadow(0 0 40px rgba(140,230,255,.9))" }],
-      { duration: 300, fill: "forwards" });
-    // the "boom" starts when the light has fully opened (a slow device just takes a moment longer; speech never waits)
-    Promise.race([inA.finished, new Promise((r) => setTimeout(r, 700))]).catch(() => {}).then(() => {
+    if (reduce.matches) { setActive(name); placeCore(false); arrive(); return; }
+    const vr = views.getBoundingClientRect();
+    views.style.transformOrigin = `${x - vr.left}px ${y - vr.top + views.scrollTop}px`;
+    const after = (anim, ms) => Promise.race([anim.finished, new Promise((r) => setTimeout(r, ms))]).catch(() => {});
+    const rings = () => warp.querySelectorAll("i").forEach((ring, k) => ring.animate(
+      [{ opacity: 0.9, transform: "scale(0.5)" }, { opacity: 0, transform: "scale(26)" }],
+      { duration: 900, delay: k * 90, easing: "cubic-bezier(.15,.7,.2,1)", fill: "both" }));
+
+    if (name === "command") {
+      // back out: the screen falls back into the core, then the core comes forward
+      core.style.clipPath = "";
+      const out = views.animate([{ transform: "scale(1)", opacity: 1, filter: "blur(0)" },
+                                 { transform: "scale(0.55)", opacity: 0, filter: "blur(10px)" }],
+        { duration: 380, easing: "cubic-bezier(.6,0,.9,.4)", fill: "forwards" });
+      core.animate([{ filter: "brightness(1)" }, { filter: "brightness(2.2) drop-shadow(0 0 30px rgba(140,230,255,.9))" }],
+        { duration: 380, fill: "forwards" });
+      after(out, 700).then(() => {
+        if (token !== warpToken) return;
+        stop();
+        setActive("command");
+        placeCore(true, 760);
+        views.animate([{ opacity: 0, transform: "scale(1.04)" }, { opacity: 1, transform: "scale(1)" }],
+          { duration: 600, easing: "cubic-bezier(.2,.8,.2,1)" });
+        arrive();
+      });
+      return;
+    }
+
+    // dive in: the core grows until we're inside it
+    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const k = Math.max(4, (far * 2.3) / (c.width * 0.55));
+    core.style.clipPath = "";
+    const dive = core.animate([
+      { transformOrigin: "50% 50%", transform: "scale(1)", filter: "brightness(1) blur(0)" },
+      { transformOrigin: "50% 50%", transform: `scale(${k * 0.25})`, filter: "brightness(1.5) blur(0)", offset: 0.55 },
+      { transformOrigin: "50% 50%", transform: `scale(${k})`, filter: "brightness(2.6) blur(6px)" }],
+      { duration: 520, easing: "cubic-bezier(.55,0,.85,.25)", fill: "forwards" });
+    views.animate([{ transform: "scale(1)", opacity: 1, filter: "blur(0)" },
+                   { transform: "scale(1.35)", opacity: 0, filter: "blur(16px)" }],
+      { duration: 440, easing: "cubic-bezier(.55,0,.85,.25)", fill: "forwards" });
+    warp.animate([{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }],
+      { duration: 520, easing: "ease-in", fill: "forwards" });
+    after(dive, 900).then(() => {
       if (token !== warpToken) return;
-      // 2. boom: the new screen is already behind the light; the light fades and the rings ring out
-      views.getAnimations().forEach((a) => a.cancel());
-      core.getAnimations().forEach((a) => a.cancel());
+      // boom: we're through; the new screen comes out of the light toward you
+      stop();
       setActive(name);
-      placeCore(true);
-      warp.getAnimations().forEach((a) => a.cancel());
-      warp.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
-      warp.querySelectorAll("i").forEach((ring, k) => ring.animate(
-        [{ opacity: 0.95, transform: "scale(0.6)" }, { opacity: 0, transform: "scale(28)" }],
-        { duration: 900, delay: k * 80, easing: "cubic-bezier(.15,.7,.2,1)", fill: "both" }));
+      placeCore(false);
+      views.style.transformOrigin = "50% 40%";
+      core.animate([{ opacity: 0, transformOrigin: "50% 50%", transform: "scale(0.4)" }, { opacity: 1, transformOrigin: "50% 50%", transform: "scale(1)" }],
+        { duration: 500, delay: 250, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+      views.animate([{ transform: "scale(0.82)", opacity: 0, filter: "blur(14px)" },
+                     { transform: "scale(1)", opacity: 1, filter: "blur(0)" }],
+        { duration: 650, easing: "cubic-bezier(.16,.84,.24,1)" });
+      warp.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+      rings();
       arrive();
     });
   }
@@ -431,6 +473,23 @@
   tick(); setInterval(tick, 15000);
   const mk = () => { const m = $("mark").textContent; if (m) $("v2-mark").textContent = m; };
   new MutationObserver(mk).observe($("mark"), { childList: true, characterData: true, subtree: true }); mk();
+
+  // the side menu opens and closes (closed by default, so the core owns the screen); remembered on this device
+  const wide = () => innerWidth > 1180;
+  function setRail(open, remember = true) {
+    shell.classList.toggle("rail-open", open);
+    $("v2-menu").setAttribute("aria-expanded", String(open));
+    if (remember && wide()) { try { localStorage.setItem("jarvis.rail", open ? "open" : "closed"); } catch (_) {} }
+    setTimeout(() => placeCore(false), 380);   // after the slide
+    requestAnimationFrame(() => placeCore(false));
+  }
+  function closeRailIfOverlay() { if (!wide() && shell.classList.contains("rail-open")) setRail(false, false); }
+  $("v2-menu").addEventListener("click", (e) => { e.stopPropagation(); setRail(!shell.classList.contains("rail-open")); });
+  rail.addEventListener("transitionend", () => placeCore(false));
+  document.addEventListener("click", (e) => { if (!wide() && !e.target.closest("#v2-rail, #v2-menu")) closeRailIfOverlay(); });
+  let railPref = "closed";
+  try { railPref = localStorage.getItem("jarvis.rail") || "closed"; } catch (_) {}
+  setRail(wide() && railPref === "open", false);
 
   setActive("command");
   requestAnimationFrame(() => placeCore(false));
