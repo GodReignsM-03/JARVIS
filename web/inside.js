@@ -142,9 +142,12 @@
       const k = Math.min(1, dt * 3.2);
       cam.tx += (aim.tx - cam.tx) * k; cam.ty += (aim.ty - cam.ty) * k; cam.tz += (aim.tz - cam.tz) * k;
       cam.dist += (aim.dist - cam.dist) * k;
+      if (!reduce.matches) cam.yaw += 0.07 * dt;                       // still turning while it glides
       if (Math.abs(aim.dist - cam.dist) < 0.01 && dist3([cam.tx, cam.ty, cam.tz], [aim.tx, aim.ty, aim.tz]) < 0.01) aim = null;
     } else if (!dragging) {
-      cam.yaw += vYaw * dt; cam.pitch += vPitch * dt;
+      // his mind keeps turning on its own (slowly); your drag takes over and it glides back into its own turn
+      const own = reduce.matches ? 0 : 0.07;
+      cam.yaw += (vYaw + own) * dt; cam.pitch += vPitch * dt;
       vYaw *= Math.pow(0.05, dt); vPitch *= Math.pow(0.05, dt);
     }
     cam.pitch = Math.max(-1.35, Math.min(1.35, cam.pitch));
