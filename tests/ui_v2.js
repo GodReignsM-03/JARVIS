@@ -21,11 +21,17 @@ const { chromium } = require('playwright');
   };
   const done = 'data: {"type":"done","fast":false,"month_usd":0,"usage":{"input":1,"output":1,"cache_read":0}}\n\n';
 
-  // 1. classic look is still the default
+  // 1. the new look is the default (MK XV.8); the classic stays reachable for a week with ?ui=old
   { const { p } = await fake(await b.newContext());
     await p.goto('http://127.0.0.1:4700/'); await p.click('#boot'); await p.waitForTimeout(1500);
-    check(!(await p.evaluate(() => document.body.classList.contains('v2'))), 'classic is default');
-    check(await p.evaluate(() => document.title) === 'J.A.R.V.I.S.', 'title J.A.R.V.I.S.'); }
+    check(await p.evaluate(() => document.body.classList.contains('v2')), 'new look is the default');
+    check(await p.evaluate(() => document.title) === 'J.A.R.V.I.S.', 'title J.A.R.V.I.S.');
+    await p.goto('http://127.0.0.1:4700/?ui=old'); await p.click('#boot'); await p.waitForTimeout(1200);
+    check(!(await p.evaluate(() => document.body.classList.contains('v2'))), 'classic still reachable');
+    await p.goto('http://127.0.0.1:4700/'); await p.waitForTimeout(800);
+    check(!(await p.evaluate(() => document.body.classList.contains('v2'))), 'classic choice remembered');
+    await p.goto('http://127.0.0.1:4700/?ui=new'); await p.waitForTimeout(800);
+    check(await p.evaluate(() => document.body.classList.contains('v2')), 'back to the new look'); }
 
   // 2. desktop: voice + tool + tap
   { const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
@@ -114,6 +120,6 @@ const { chromium } = require('playwright');
     const over = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
     check(!over, 'no sideways scroll on phone'); }
 
-  console.log(fails.length ? 'FAIL: ' + fails.join('; ') : 'glass UI: voice, tool, rail, tabs, classic default: OK');
+  console.log(fails.length ? 'FAIL: ' + fails.join('; ') : 'glass UI (default): voice, tool, rail, tabs, classic fallback: OK');
   console.log('errors:', errs.length || fails.length ? errs.concat(fails) : 'none'); await b.close();
 })();

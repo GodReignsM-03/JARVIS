@@ -1,15 +1,16 @@
-// J.A.R.V.I.S. · MK XV glass command center (preview: add ?ui=new to the link; ?ui=old goes back).
+// J.A.R.V.I.S. · MK XV command center: the default look since MK XV.8. The classic look stays reachable for a week
+// (System > Switch back to the classic look, or ?ui=old), then it's retired.
 // Builds the new layout around the existing parts (same elements, same live data), so every voice and data feature
 // keeps working exactly as before. Screens can be switched by tap or by voice ("pull up my money"): the new screen
 // flies out of the core. The animation runs on this device while he is already answering, so it never adds a delay.
 (function () {
   const q = new URLSearchParams(location.search).get("ui");
   try {
-    if (q === "new") localStorage.setItem("jarvis.ui", "new");
-    if (q === "old") localStorage.removeItem("jarvis.ui");
+    if (q === "new") localStorage.removeItem("jarvis.ui");
+    if (q === "old") localStorage.setItem("jarvis.ui", "old");
   } catch (_) {}
-  let on = q === "new";
-  try { on = on || localStorage.getItem("jarvis.ui") === "new"; } catch (_) {}
+  let on = q !== "old";
+  try { on = on && localStorage.getItem("jarvis.ui") !== "old"; } catch (_) {}
   if (!on) { window.V2 = null; return; }
   document.body.classList.add("v2");
 
@@ -231,7 +232,7 @@
   const tripLabel = () => { $("v2-trips").textContent = "Voice trips through the core: " + (tripsOn() ? "ON" : "OFF"); };
   $("v2-trips").addEventListener("click", () => { try { localStorage.setItem("jarvis.trips", tripsOn() ? "off" : "on"); } catch (_) {} tripLabel(); });
   tripLabel();
-  $("v2-classic").addEventListener("click", () => { try { localStorage.removeItem("jarvis.ui"); } catch (_) {} location.href = "/?ui=old"; });
+  $("v2-classic").addEventListener("click", () => { try { localStorage.setItem("jarvis.ui", "old"); } catch (_) {} location.href = "/?ui=old"; });
   hud.hidden = true;
 
   // ---------- data: vitals and the parts of the dashboard the new screens draw ----------
