@@ -55,11 +55,11 @@ const { chromium } = require('playwright');
     setReply('data: {"type":"view","view":"inside:money"}\n\ndata: {"type":"sentence","text":"Your money, sir."}\n\n' + done);
     await p.evaluate(() => window.__say('jarvis show me where my money lives')); await p.waitForTimeout(6500);
     check(await p.evaluate(() => window.Inside && window.Inside.isOpen()), 'inside the core by voice');
-    check(await p.evaluate(() => (window.__insidePlaced || []).length) >= 6, 'atoms drawn inside');
     check(await p.isVisible('#in-card'), 'money atom opened by voice');
     check((await p.textContent('#in-crumb')).includes('Money'), 'crumb shows Money');
-    await p.click('#in-back'); await p.waitForTimeout(500);
     await p.click('#in-back'); await p.waitForTimeout(1500);
+    check(await p.evaluate(() => (window.__insidePlaced || []).filter((x) => x.key).length) >= 6, 'the parts of his life are drawn inside');
+    await p.click('#in-back'); await p.waitForTimeout(2000);
     check(!(await p.evaluate(() => window.Inside.isOpen())), 'back out of the core');
     check(await p.evaluate(() => getComputedStyle(document.getElementById('v2-core')).visibility !== 'hidden'), 'core visible again');
     // MK XV.2b: "find my notes on creatine" searches inside the core; a voice trip goes core -> atom -> screen

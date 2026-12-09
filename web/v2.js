@@ -372,13 +372,9 @@
     views.scrollTop = 0;
   }
 
-  // "Inside the core, then boom": a bloom opens from the core, the old screen falls into it, the new one arrives.
+  // Moving between screens is calm (MK XV.3): a quick fade, the core glides to its place, the new screen fades in.
+  // By voice, a trip to a screen goes through the core first (Inside the core). Never delays his voice.
   let warpToken = 0;
-  // Moving between screens is a camera move through the core:
-  //  - to any screen: we dive INTO the core (it grows past the edges of the screen, everything else rushes by),
-  //    pass through its light, and the new screen comes out of it toward you;
-  //  - back to Command: the screen shrinks back into the core, and the core comes forward to the centre.
-  // It all runs on this device while he is already answering, so it never delays his voice.
   function go(name, how = "tap") {
     // Inside the core: "inside" or "inside:money" (go in, then look into the Money atom)
     if (typeof name === "string" && name.startsWith("inside")) {
@@ -402,66 +398,15 @@
     const token = ++warpToken;
     const stop = () => [warp, views, core, ...warp.querySelectorAll("i")].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
     stop();
-    const c = core.getBoundingClientRect();
-    const x = c.left + c.width / 2, y = c.top + c.height / 2;
-    warp.style.setProperty("--x", x + "px");
-    warp.style.setProperty("--y", y + "px");
     if (reduce.matches) { setActive(name); placeCore(false); arrive(); return; }
-    const vr = views.getBoundingClientRect();
-    views.style.transformOrigin = `${x - vr.left}px ${y - vr.top + views.scrollTop}px`;
-    const after = (anim, ms) => Promise.race([anim.finished, new Promise((r) => setTimeout(r, ms))]).catch(() => {});
-    const rings = () => warp.querySelectorAll("i").forEach((ring, k) => ring.animate(
-      [{ opacity: 0.9, transform: "scale(0.5)" }, { opacity: 0, transform: "scale(26)" }],
-      { duration: 900, delay: k * 90, easing: "cubic-bezier(.15,.7,.2,1)", fill: "both" }));
-
-    if (name === "command") {
-      // back out: the screen falls back into the core, then the core comes forward
-      core.style.clipPath = "";
-      const out = views.animate([{ transform: "scale(1)", opacity: 1, filter: "blur(0)" },
-                                 { transform: "scale(0.55)", opacity: 0, filter: "blur(10px)" }],
-        { duration: 380, easing: "cubic-bezier(.6,0,.9,.4)", fill: "forwards" });
-      core.animate([{ filter: "brightness(1)" }, { filter: "brightness(2.2) drop-shadow(0 0 30px rgba(140,230,255,.9))" }],
-        { duration: 380, fill: "forwards" });
-      after(out, 700).then(() => {
-        if (token !== warpToken) return;
-        stop();
-        setActive("command");
-        placeCore(true, 760);
-        views.animate([{ opacity: 0, transform: "scale(1.04)" }, { opacity: 1, transform: "scale(1)" }],
-          { duration: 600, easing: "cubic-bezier(.2,.8,.2,1)" });
-        arrive();
-      });
-      return;
-    }
-
-    // dive in: the core grows until we're inside it
-    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    const k = Math.max(4, (far * 2.3) / (c.width * 0.55));
-    core.style.clipPath = "";
-    const dive = core.animate([
-      { transformOrigin: "50% 50%", transform: "scale(1)", filter: "brightness(1) blur(0)" },
-      { transformOrigin: "50% 50%", transform: `scale(${k * 0.25})`, filter: "brightness(1.5) blur(0)", offset: 0.55 },
-      { transformOrigin: "50% 50%", transform: `scale(${k})`, filter: "brightness(2.6) blur(6px)" }],
-      { duration: 520, easing: "cubic-bezier(.55,0,.85,.25)", fill: "forwards" });
-    views.animate([{ transform: "scale(1)", opacity: 1, filter: "blur(0)" },
-                   { transform: "scale(1.35)", opacity: 0, filter: "blur(16px)" }],
-      { duration: 440, easing: "cubic-bezier(.55,0,.85,.25)", fill: "forwards" });
-    warp.animate([{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1 }],
-      { duration: 520, easing: "ease-in", fill: "forwards" });
-    after(dive, 900).then(() => {
+    // calm: the current screen fades out quickly, the core glides to its new place, the new screen fades in
+    const out = views.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: "ease-out", fill: "forwards" });
+    Promise.race([out.finished, new Promise((r) => setTimeout(r, 300))]).catch(() => {}).then(() => {
       if (token !== warpToken) return;
-      // boom: we're through; the new screen comes out of the light toward you
       stop();
       setActive(name);
-      placeCore(false);
-      views.style.transformOrigin = "50% 40%";
-      core.animate([{ opacity: 0, transformOrigin: "50% 50%", transform: "scale(0.4)" }, { opacity: 1, transformOrigin: "50% 50%", transform: "scale(1)" }],
-        { duration: 500, delay: 250, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
-      views.animate([{ transform: "scale(0.82)", opacity: 0, filter: "blur(14px)" },
-                     { transform: "scale(1)", opacity: 1, filter: "blur(0)" }],
-        { duration: 650, easing: "cubic-bezier(.16,.84,.24,1)" });
-      warp.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
-      rings();
+      placeCore(true, 480);
+      views.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
       arrive();
     });
   }
@@ -472,17 +417,7 @@
     [warp, views, core, ...warp.querySelectorAll("i")].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
     setActive(name);
     placeCore(false);
-    if (reduce.matches) { arrive(); return; }
-    const c = core.getBoundingClientRect();
-    warp.style.setProperty("--x", c.left + c.width / 2 + "px");
-    warp.style.setProperty("--y", c.top + c.height / 2 + "px");
-    views.style.transformOrigin = "50% 40%";
-    views.animate([{ transform: "scale(0.82)", opacity: 0, filter: "blur(14px)" }, { transform: "scale(1)", opacity: 1, filter: "blur(0)" }],
-      { duration: 650, easing: "cubic-bezier(.16,.84,.24,1)" });
-    warp.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
-    warp.querySelectorAll("i").forEach((ring, k) => ring.animate(
-      [{ opacity: 0.9, transform: "scale(0.5)" }, { opacity: 0, transform: "scale(26)" }],
-      { duration: 900, delay: k * 90, easing: "cubic-bezier(.15,.7,.2,1)", fill: "both" }));
+    if (!reduce.matches) views.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
     arrive();
   }
   const ATOM_FOR = { money: "money", training: "training", routines: "routines", business: "cross", reports: "reports" };
