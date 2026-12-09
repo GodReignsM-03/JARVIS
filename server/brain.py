@@ -60,6 +60,10 @@ VOICE_RULES = """
   look-ups (never as a step of its own, never when he only asked a question). Cross Spur's store and accounts aren't
   connected yet: if he asks for its analytics, show the business screen and say plainly there's no live data yet.
   "Take me inside the core" / "show me your brain" -> show_screen 'inside'.
+- Conversation mode: he can keep talking without your name. A message starting with "[heard without your name,
+  mid-conversation]" may be meant for someone else in the room. If it clearly isn't for you (talking to another
+  person, on the phone, to the dog, singing, reading aloud), reply with exactly [quiet] and nothing else. If it could
+  continue your conversation or is a request you can do, answer normally. Never mention this marker.
   Your name is written J.A.R.V.I.S. on his screen; it's said "Jarvis".
 - Big tasks run in the background with start_job: deep research, planning the whole week, a content or launch plan,
   any comparison needing many searches. Say one line ("I'll have that ready in a few minutes, sir; your phone will
@@ -315,7 +319,10 @@ async def _instant(text: str, answer: str, view: str | None = None) -> AsyncIter
                      "tier": "instant", "skills": ""}}
 
 
-async def chat(session: str, text: str) -> AsyncIterator[dict]:
+UNADDRESSED = "[heard without your name, mid-conversation] "
+
+
+async def chat(session: str, text: str, addressed: bool = True) -> AsyncIterator[dict]:
     """Yield events: {"type":"sentence","text":...}, {"type":"action",...}, then {"type":"done", ...} or {"type":"error", ...}."""
     global _fast_ok, _safe_mode, _web_ok, last_error
     from . import router, skills
@@ -346,7 +353,7 @@ async def chat(session: str, text: str) -> AsyncIterator[dict]:
     history.append({"role": "user", "plain": True,
                     "content": [{"type": "text", "text": tools.context_block()}]
                                + ([{"type": "text", "text": skills.block(new_skills)}] if new_skills else [])
-                               + [{"type": "text", "text": text}]})
+                               + [{"type": "text", "text": (UNADDRESSED if not addressed else "") + text}]})
     level = router.thinking_level(text)  # tier 2 (low) or tier 3 (medium/high)
     if level != _current_effort(history) and not _safe_mode:
         history.append({"role": "system", "content": [], "output_config": {"effort": level}})

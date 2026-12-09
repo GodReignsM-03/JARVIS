@@ -289,7 +289,7 @@ async def chat(request: Request):
     proactive.note_chat()
 
     async def events():
-        async for ev in brain.chat(session, body["text"]):
+        async for ev in brain.chat(session, body["text"], addressed=body.get("addressed", True) is not False):
             yield f"data: {json.dumps(ev)}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream")

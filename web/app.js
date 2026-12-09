@@ -8,11 +8,16 @@ const FINAL_MS = 350;    // shorter pause once the browser has confirmed the phr
 // reply asked you something: then he waits ANSWER_WAIT_MS for your answer. Just "Jarvis" waits WAKE_WAIT_MS for the rest.
 const WAKE_WAIT_MS = 8000;
 const ANSWER_WAIT_MS = 6000;
+// Conversation mode (owner, MK XV.7): after "Jarvis" or a hold, keep talking without his name for CONVO_MS after each
+// answer. Lines said without his name are marked so he can stay silent ([quiet]) when they're meant for someone else.
+const CONVO_MS = 20000;
 const FOLLOW_UP_MS = WAKE_WAIT_MS;   // (older name, used where you're mid-sentence: keep the window open briefly)
 const END_CONVO = /\b(that'?s all|that is all|that'?s it for now|good ?bye|bye,? jarvis|good ?night|never ?mind|we'?re done|i'?m done)\b/i;
 let endAfterReply = false;
 let replyText = "";          // what he said this turn (did it end with a question?)
 let holding = false, holdTimer = null, holdPending = null;  // hold to talk
+let addressedNext = false;   // just "Jarvis" was said: the next line is for him
+let convoEnd = 0;            // when the conversation would end (side talk he stays quiet on doesn't extend it)
 // Browsers often mishear "Jarvis"; accept the common near-misses.
 const WAKE = /\b(?:hey|hi|ok|okay|yo)?\s*,?\s*(?:jarvis|jarvas|jervis|javis|jarvi|garvis|travis|jarvie)\b[\s,.!?]*/i;
 const STOP = /\b(stop|wait|hold on|enough|quiet|shut up)\b/i;
@@ -566,7 +571,7 @@ function meter() {
 }
 
 // ---------- Talking to the brain ----------
-async function ask(text, heardAt) {
+async function ask(text, heardAt, addressed = true) {
   interrupt();
   window.__speaking = "";
   const myGen = gen;
@@ -577,14 +582,14 @@ async function ask(text, heardAt) {
   setPhase("thinking");
   chime();
   chatAbort = new AbortController();
-  let gotAny = false;
+  let gotAny = false, quiet = false;
   replyText = "";
   const filler = FILLER_MS > 0 ? setTimeout(() => {
     if (!gotAny && myGen === gen) say(FILLERS[Math.floor(Math.random() * FILLERS.length)], myGen);
   }, FILLER_MS) : null;
   try {
     const r = await fetch("/api/chat", { method: "POST", signal: chatAbort.signal,
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, session: SESSION }) });
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, session: SESSION, addressed }) });
     if (!r.ok) throw new Error("server error " + r.status);
     const reader = r.body.getReader();
     const dec = new TextDecoder();
@@ -599,6 +604,7 @@ async function ask(text, heardAt) {
         buf = buf.slice(i + 2);
         if (!line.trim() || myGen !== gen) continue;
         const ev = JSON.parse(line);
+        if (ev.type === "sentence" && /^\s*\[quiet\]\s*$/i.test(ev.text)) { rec("quiet", { why: "not meant for him" }); quiet = true; continue; }
         if (ev.type === "sentence") { rec("jarvis-said", { text: ev.text }); replyText += " " + ev.text; }
         if (ev.type === "action") rec("action", { tool: ev.tool, ok: ev.ok });
         if (ev.type === "error") rec("error", { message: ev.message });
@@ -638,11 +644,11 @@ async function ask(text, heardAt) {
   }
   await playQueue;
   if (myGen !== gen) return;
-  // he only keeps listening if he asked you something
-  const asked = /\?["”')\]]*\s*$/.test(replyText.trim()) && !endAfterReply;
-  awakeUntil = asked ? Date.now() + ANSWER_WAIT_MS : 0;
-  rec("listen-after", { open_s: asked ? ANSWER_WAIT_MS / 1000 : 0, why: asked ? "he asked you something" : "answered" });
-  if (asked && mode !== "wake") { recogWanted = true; startRecog(); }   // hands-free off: open the mic just for your answer
+  // conversation: keep listening for CONVO_MS after each answer; a line he stayed quiet on doesn't extend it
+  if (quiet) { captionJarvis(""); awakeUntil = convoEnd; setPhase(Date.now() < awakeUntil ? "listening" : "idle"); }
+  else { awakeUntil = endAfterReply ? 0 : Date.now() + CONVO_MS; convoEnd = awakeUntil; }
+  rec("listen-after", { open_s: Math.max(0, Math.round((awakeUntil - Date.now()) / 1000)), why: quiet ? "stayed quiet" : endAfterReply ? "conversation ended" : "conversation" });
+  if (awakeUntil > Date.now() && mode !== "wake") { recogWanted = true; startRecog(); }   // hands-free off: the mic stays on for the conversation
   afterTurn();
 }
 
@@ -812,16 +818,20 @@ function setupRecognition() {
       const t = command.trim();
       if (!t) {                                                   // just "Jarvis": acknowledge instantly, then listen
         awakeUntil = Date.now() + FOLLOW_UP_MS;
+        addressedNext = true;
         rec("wake-only", {});
         captionJarvis("Yes, sir?"); say("Yes, sir?");
         playQueue.then(() => { if (phase !== "thinking") setPhase("listening", "In conversation"); });
         return;
       }
       endAfterReply = END_CONVO.test(t);
+      const forHim = !!wake || addressedNext;
+      addressedNext = false;
+      if (forHim) convoEnd = Date.now() + CONVO_MS;
       awakeUntil = 0;   // while he answers, only "Jarvis", "stop" or holding to talk can cut in (no side talk)
-      rec("sent", { text: t, waited_s: ((performance.now() - lastHeardAt) / 1000).toFixed(2) });
-      $("caption-you").classList.add("sent");  // your words turn white: he's got them
-      ask(t, lastHeardAt);
+      rec("sent", { text: t, waited_s: ((performance.now() - lastHeardAt) / 1000).toFixed(2), with_name: forHim });
+      if (forHim) $("caption-you").classList.add("sent");  // your words turn white: he's got them
+      ask(t, lastHeardAt, forHim);
     }, anyInterim ? FINISH_MS : FINAL_MS);
   };
   recog.onend = () => { recogOn = false; resultsBase = 0; rec("mic-restart", {}); if (recogWanted) setTimeout(startRecog, 150); };
@@ -930,10 +940,10 @@ function holdEnd() {
     const t = p ? p.command.trim() : "";
     if (t) {
       resultsBase = p.resultsLen;
-      awakeUntil = 0;
+      awakeUntil = 0; convoEnd = Date.now() + CONVO_MS;
       rec("sent", { text: t, waited_s: "hold" });
       captionYou(t); $("caption-you").classList.add("sent");
-      ask(t, performance.now());
+      ask(t, performance.now(), true);
     } else { awakeUntil = 0; afterTurn(); }
   }, hearingMode === "whisper" ? 1100 : 450);
 }
