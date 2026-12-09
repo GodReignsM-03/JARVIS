@@ -42,12 +42,16 @@ const { chromium } = require('playwright');
     await p.waitForTimeout(2500);
     check(await p.evaluate(() => window.Inside.isOpen()), 'scrolling into the core goes inside');
     const part = await p.evaluate(() => (window.__insidePlaced || []).find((x) => x.key === 'skills'));
-    if (part) { await p.mouse.move(part.x, part.y); for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, -120); await p.waitForTimeout(40); } }
+    // free flight (MK XV.5): scroll toward a part and you fly into it; drag orbits; scrolling far out leaves the core
+    if (part) { await p.mouse.move(part.x, part.y); for (let i = 0; i < 12; i++) { await p.mouse.wheel(0, -120); await p.waitForTimeout(40); } }
     await p.waitForTimeout(1500);
-    check((await p.textContent('#in-crumb')).includes('Skills'), 'scrolling into a part opens it');
-    for (let k = 0; k < 2; k++) { for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, 120); await p.waitForTimeout(40); } await p.waitForTimeout(1200); }
-    await p.waitForTimeout(1500);
-    check(!(await p.evaluate(() => window.Inside.isOpen())), 'scrolling out steps back out of the core');
+    check((await p.textContent('#in-crumb')).includes('Skills'), 'flying toward a part takes you into it');
+    check(await p.evaluate(() => (window.__insidePlaced || []).filter((x) => x.kid).length) >= 3, 'close up, its items show by name');
+    await p.mouse.move(700, 450); await p.mouse.down(); await p.mouse.move(820, 420, { steps: 6 }); await p.mouse.up();
+    check(await p.evaluate(() => window.Inside.isOpen()), 'dragging inside orbits (stays inside)');
+    for (let i = 0; i < 30; i++) { await p.mouse.wheel(0, 120); await p.waitForTimeout(40); }
+    await p.waitForTimeout(2500);
+    check(!(await p.evaluate(() => window.Inside.isOpen())), 'flying far out leaves the core');
     setReply('data: {"type":"view","view":"money"}\n\ndata: {"type":"sentence","text":"Your finances, sir."}\n\n' + done);
     await p.evaluate(() => window.__say('jarvis pull up my money')); await p.waitForTimeout(6500);
     check(await p.evaluate(() => window.V2.current()) === 'money', 'voice view event -> money');
