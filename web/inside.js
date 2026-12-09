@@ -36,7 +36,8 @@
   let kids = [], kidsE = 0, kidsFor = null, kidsTarget = 0, hits = new Map(), itemOpen = null;
   const hitKey = (it) => it.kind + "|" + it.ref;
   let atoms = [], dust = [], open = false, enter = 0, target = 0, focus = null, hover = null, raf = 0;
-  const HOME = innerWidth < innerHeight ? 11 : 8;   // portrait screens: stand further back so everything fits
+  const HOME = innerWidth < innerHeight ? 11 : 8;
+  const MIN_D = 6.4;   // zoom stops just outside the ring of atoms: flying through them froze slower phones   // portrait screens: stand further back so everything fits
   let panX = 0, panY = 0, aimPanX = 0, aimPanY = 0;
   let yaw = 0.4, pitch = -0.12, dist = HOME, vYaw = 0, vPitch = 0, aimYaw = null, aimPitch = null, aimDist = HOME, last = 0;
 
@@ -126,7 +127,7 @@
       const bob = Math.sin(now / 1800 + a.bob) * 0.08;
       const p = [a.home[0] * e, (a.home[1] + bob) * e, a.home[2] * e];
       return { a, p, q: proj(p, W, H) };
-    }).filter((o) => o.q.z > 0.5).sort((x, y) => y.q.z - x.q.z);
+    }).filter((o) => o.q.z > 1.6).sort((x, y) => y.q.z - x.q.z);   // nothing drawn right on top of the camera
 
     ctx.lineWidth = dpr * 0.8;
     for (const o of placed) {
@@ -147,7 +148,7 @@
       const lit = (focus && focus.key === a.key) || (hover && hover.key === a.key);
       const depth = Math.max(0.25, Math.min(1, 7.5 / q.z));          // far = dimmer (depth of field)
       const opening = kidsFor && kidsFor.key === a.key ? kidsE : 0;
-      const rs = a.size * q.s * (0.4 + 0.6 * e) * (lit ? 1.12 : 1) * (1 - 0.35 * opening);
+      const rs = Math.min(Math.min(W, H) * 0.22, a.size * q.s * (0.4 + 0.6 * e) * (lit ? 1.12 : 1) * (1 - 0.35 * opening));
       const glow = 0.35 + 0.65 * (a.activity || 0);
       const dim = (a.count ? 1 : 0.45) * (focus && focus.key !== a.key ? 0.28 + 0.72 * (1 - kidsE) : 1);  // others step back
       // halo
@@ -274,7 +275,7 @@
     if (!touches.has(ev.pointerId)) return;
     touches.set(ev.pointerId, [ev.clientX, ev.clientY]);
     if (touches.size === 2 && pinch0) { const [a, b] = [...touches.values()];
-      aimDist = Math.max(4, Math.min(14, pinch0[1] * pinch0[0] / Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])))); moved = 99; }
+      aimDist = Math.max(MIN_D, Math.min(14, pinch0[1] * pinch0[0] / Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])))); moved = 99; }
   });
   const lift = (ev) => { touches.delete(ev.pointerId); if (touches.size < 2) pinch0 = null; };
   canvas.addEventListener("pointerup", lift); canvas.addEventListener("pointercancel", lift);
@@ -308,7 +309,7 @@
   };
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", () => { dragging = false; });
-  canvas.addEventListener("wheel", (ev) => { ev.preventDefault(); aimDist = Math.max(4, Math.min(14, aimDist + ev.deltaY * 0.004)); }, { passive: false });
+  canvas.addEventListener("wheel", (ev) => { ev.preventDefault(); aimDist = Math.max(MIN_D, Math.min(14, aimDist + ev.deltaY * 0.004)); }, { passive: false });
   function pick(x, y) {
     const all = window.__insidePlaced || [];
     const kid = all.filter((p) => p.kid).find((p) => Math.hypot(p.x - x, p.y - y) < Math.max(16, p.r * 1.6));
