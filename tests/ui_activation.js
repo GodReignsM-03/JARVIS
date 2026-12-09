@@ -26,7 +26,10 @@ const { chromium } = require('playwright');
   await say('and what about protein', 1500);
   check(!asked.includes('and what about protein'), 'side talk after a plain answer is ignored');
   reply = 'Shall I log a protein shake, sir?';
-  await say('jarvis did i hit protein', 3000);
+  const turns = () => p.evaluate(() => (flightReport().match(/listen-after/g) || []).length);
+  const before = await turns();
+  await say('jarvis did i hit protein', 200);
+  await p.waitForFunction((n) => (flightReport().match(/listen-after/g) || []).length > n, before, { timeout: 30000 });  // he has finished asking
   await say('yes please', 2500);
   check(asked.includes('yes please'), 'your answer to his question is heard without "Jarvis"');
   await p.waitForTimeout(7500);
