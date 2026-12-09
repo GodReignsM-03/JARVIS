@@ -4,10 +4,15 @@
 // Too low cuts you off mid-thought; too high feels sluggish. Tune after a day of real use.
 const FINISH_MS = 700;   // pause after unconfirmed words
 const FINAL_MS = 350;    // shorter pause once the browser has confirmed the phrase is finished
-// Conversation mode: after "Jarvis", just keep talking. 30 s of quiet (or "that's all") ends the conversation.
-const FOLLOW_UP_MS = 30000;
+// Listening (owner's choice, MK XV.4): say "Jarvis …" or hold to talk. After answering he stops listening, unless his
+// reply asked you something: then he waits ANSWER_WAIT_MS for your answer. Just "Jarvis" waits WAKE_WAIT_MS for the rest.
+const WAKE_WAIT_MS = 8000;
+const ANSWER_WAIT_MS = 6000;
+const FOLLOW_UP_MS = WAKE_WAIT_MS;   // (older name, used where you're mid-sentence: keep the window open briefly)
 const END_CONVO = /\b(that'?s all|that is all|that'?s it for now|good ?bye|bye,? jarvis|good ?night|never ?mind|we'?re done|i'?m done)\b/i;
 let endAfterReply = false;
+let replyText = "";          // what he said this turn (did it end with a question?)
+let holding = false, holdTimer = null, holdPending = null;  // hold to talk
 // Browsers often mishear "Jarvis"; accept the common near-misses.
 const WAKE = /\b(?:hey|hi|ok|okay|yo)?\s*,?\s*(?:jarvis|jarvas|jervis|javis|jarvi|garvis|travis|jarvie)\b[\s,.!?]*/i;
 const STOP = /\b(stop|wait|hold on|enough|quiet|shut up)\b/i;
@@ -573,6 +578,7 @@ async function ask(text, heardAt) {
   chime();
   chatAbort = new AbortController();
   let gotAny = false;
+  replyText = "";
   const filler = FILLER_MS > 0 ? setTimeout(() => {
     if (!gotAny && myGen === gen) say(FILLERS[Math.floor(Math.random() * FILLERS.length)], myGen);
   }, FILLER_MS) : null;
@@ -593,7 +599,7 @@ async function ask(text, heardAt) {
         buf = buf.slice(i + 2);
         if (!line.trim() || myGen !== gen) continue;
         const ev = JSON.parse(line);
-        if (ev.type === "sentence") rec("jarvis-said", { text: ev.text });
+        if (ev.type === "sentence") { rec("jarvis-said", { text: ev.text }); replyText += " " + ev.text; }
         if (ev.type === "action") rec("action", { tool: ev.tool, ok: ev.ok });
         if (ev.type === "error") rec("error", { message: ev.message });
         if (ev.type === "view") {  // MK XV: "pull up my money" - the screen flies in before he speaks
@@ -632,12 +638,17 @@ async function ask(text, heardAt) {
   }
   await playQueue;
   if (myGen !== gen) return;
-  if (mode === "wake") awakeUntil = Date.now() + FOLLOW_UP_MS;
+  // he only keeps listening if he asked you something
+  const asked = /\?["”')\]]*\s*$/.test(replyText.trim()) && !endAfterReply;
+  awakeUntil = asked ? Date.now() + ANSWER_WAIT_MS : 0;
+  rec("listen-after", { open_s: asked ? ANSWER_WAIT_MS / 1000 : 0, why: asked ? "he asked you something" : "answered" });
+  if (asked && mode !== "wake") { recogWanted = true; startRecog(); }   // hands-free off: open the mic just for your answer
   afterTurn();
 }
 
 function afterTurn() {
   if (phase === "error") return;
+  if (mode !== "wake" && !holding && Date.now() > awakeUntil && recogWanted) { recogWanted = false; if (recog) recog.stop(); }
   if (heldForLater && !endAfterReply) {
     const t = heldForLater; heldForLater = "";
     rec("sent", { text: t, waited_s: "held" });
@@ -652,7 +663,7 @@ function afterTurn() {
     setPhase(open ? "listening" : "idle", open ? "In conversation" : "say “Jarvis”");
   } else {
     const open = recogWanted && Date.now() < awakeUntil;
-    setPhase(open ? "listening" : "idle", open ? "In conversation" : "tap the orb");
+    setPhase(open ? "listening" : "idle", open ? "In conversation" : "hold to talk");
   }
 }
 // When a conversation goes quiet for 30 s, close it visibly (and in tap mode, turn the mic off).
@@ -795,6 +806,7 @@ function setupRecognition() {
     // The pause that truly ends your thought sends the whole combined sentence.
     clearTimeout(finishTimer);
     const resultsLen = e.results.length;
+    if (holding) { holdPending = { command, resultsLen }; return; }   // hold to talk: it sends when you let go
     finishTimer = setTimeout(() => {
       resultsBase = resultsLen;
       const t = command.trim();
@@ -806,6 +818,7 @@ function setupRecognition() {
         return;
       }
       endAfterReply = END_CONVO.test(t);
+      awakeUntil = 0;   // while he answers, only "Jarvis", "stop" or holding to talk can cut in (no side talk)
       rec("sent", { text: t, waited_s: ((performance.now() - lastHeardAt) / 1000).toFixed(2) });
       $("caption-you").classList.add("sent");  // your words turn white: he's got them
       ask(t, lastHeardAt);
@@ -875,6 +888,7 @@ function stopListening() { recogWanted = mode === "wake"; if (!recogWanted && re
 
 // ---------- Controls ----------
 $("orb").addEventListener("click", () => {
+  if (document.body.classList.contains("v2")) return;  // new look: the core is for turning and diving in; talk by "Jarvis" or hold to talk
   if (phase === "speaking" || phase === "thinking") { interrupt(); afterTurn(); return; }
   if (mode === "wake") { awakeUntil = Date.now() + FOLLOW_UP_MS; setPhase("listening"); return; }
   if (phase === "listening") { stopListening(); afterTurn(); } else startListening();
@@ -885,13 +899,50 @@ function setMode(m) {
   try { localStorage.setItem("jarvis.mode", m); } catch (_) {}
   const b = $("wake-toggle");
   b.setAttribute("aria-pressed", m === "wake");
-  b.textContent = m === "wake" ? "🎙 Hands-free: ON" : "🎙 Hands-free: OFF · tap the orb";
-  b.title = m === "wake" ? "Jarvis listens for “Jarvis”. Click to switch to tap-to-talk." : "Click to go back to hands-free (“Jarvis”).";
-  $("d-mode").textContent = m === "wake" ? "Hey Jarvis (while open)" : "Tap to talk";
+  b.textContent = m === "wake" ? "🎙 Hands-free: ON" : "🎙 Hands-free: OFF · hold to talk";
+  b.title = m === "wake" ? "He listens for “Jarvis” (or hold to talk). Click to turn hands-free off." : "Only hold to talk. Click to turn hands-free back on (“Jarvis”).";
+  $("d-mode").textContent = m === "wake" ? "“Jarvis” or hold to talk" : "Hold to talk";
   if (m === "wake") { recogWanted = true; startRecog(); setPhase("idle", "say “Jarvis”"); }
-  else { recogWanted = false; if (recog) recog.stop(); setPhase("idle", "tap the orb"); }
+  else { recogWanted = false; if (recog) recog.stop(); setPhase("idle", "hold to talk"); }
 }
 $("wake-toggle").addEventListener("click", () => setMode(mode === "wake" ? "tap" : "wake"));
+
+// ---------- Hold to talk: press and hold the mic button (or Space on a computer); let go and it sends ----------
+function holdStart() {
+  if (holding || !recog) return;
+  holding = true; holdPending = null;
+  clearTimeout(holdTimer); clearTimeout(finishTimer);
+  if (phase === "speaking" || phase === "thinking") interrupt();   // holding to talk always gets his attention
+  recogWanted = true; startRecog();
+  awakeUntil = Date.now() + 10 * 60000;
+  setPhase("listening", "Holding: speak");
+  $("hold-talk").classList.add("on");
+  rec("hold", { on: true });
+}
+function holdEnd() {
+  if (!holding) return;
+  holding = false;
+  $("hold-talk").classList.remove("on");
+  rec("hold", { on: false });
+  // the last words take a moment to come back from the hearing service; then send everything you said
+  holdTimer = setTimeout(() => {
+    const p = holdPending; holdPending = null;
+    const t = p ? p.command.trim() : "";
+    if (t) {
+      resultsBase = p.resultsLen;
+      awakeUntil = 0;
+      rec("sent", { text: t, waited_s: "hold" });
+      captionYou(t); $("caption-you").classList.add("sent");
+      ask(t, performance.now());
+    } else { awakeUntil = 0; afterTurn(); }
+  }, hearingMode === "whisper" ? 1100 : 450);
+}
+$("hold-talk").addEventListener("pointerdown", (e) => { e.preventDefault(); holdStart(); });
+for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("hold-talk").addEventListener(ev, holdEnd);
+$("hold-talk").addEventListener("contextmenu", (e) => e.preventDefault());
+const typing = (el) => el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !typing(document.activeElement)) { e.preventDefault(); holdStart(); } });
+addEventListener("keyup", (e) => { if (e.code === "Space" && holding) { e.preventDefault(); holdEnd(); } });
 
 $("type-form").addEventListener("submit", (e) => {
   e.preventDefault();

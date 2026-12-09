@@ -28,6 +28,8 @@
   let state = "idle", cur = { ...STATES.idle }, level = 0, mic = 0, last = performance.now(), rot = 0, burst = 0;
   let spectrum = null; const bins = new Float32Array(32);
   let tiltX = 0, tiltY = 0, aimX = 0, aimY = 0;
+  // your hands on it: drag turns it (with a little glide after you let go), pinch/scroll brings it closer
+  let dragYaw = 0, dragPitch = 0, vYaw = 0, vPitch = 0, held = false, zoom = 1, zoomShown = 1;
 
   function resize() {
     // layout size, not on-screen size: an animation scaling the core must not shrink the drawing surface
@@ -49,13 +51,16 @@
     for (const k in tg) cur[k] += (tg[k] - cur[k]) * Math.min(1, dt * 2.5);
     tiltX += (aimX - tiltX) * Math.min(1, dt * 1.5); tiltY += (aimY - tiltY) * Math.min(1, dt * 1.5);
     rot += dt * cur.spin;
+    if (!held) { dragYaw += vYaw * dt; dragPitch += vPitch * dt; vYaw *= Math.pow(0.04, dt); vPitch *= Math.pow(0.04, dt);
+                 dragPitch *= Math.pow(0.5, dt); }   // tilt eases back upright; a spin just glides to a stop
+    zoomShown += (zoom - zoomShown) * Math.min(1, dt * 10);
     const voice = state === "speaking" ? level : state === "listening" ? mic * 0.6 : 0;
     if (spectrum && state === "speaking") {
       for (let i = 0; i < 32; i++) bins[i] += ((spectrum[2 + i * 3] || 0) / 255 - bins[i]) * Math.min(1, dt * 10);
     } else for (let i = 0; i < 32; i++) bins[i] *= 1 - Math.min(1, dt * 4);
 
     const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2, dpr = w / Math.max(1, canvas.clientWidth);
-    const R = Math.min(w, h) * 0.38 * (1 + voice * 0.035) * (1 + burst * 0.3);
+    const R = Math.min(w, h) * 0.38 * (1 + voice * 0.035) * (1 + burst * 0.3) * zoomShown;
     ctx.clearRect(0, 0, w, h);
     const tiny = w < 200 * dpr;   // the small top-right core: fewer, larger points so it still reads as the core
 
@@ -65,7 +70,7 @@
     g.addColorStop(1, "rgba(5,20,30,0)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
 
-    const ry = rot + tiltX, cs = Math.cos(ry), sn = Math.sin(ry), tl = 0.18 + tiltY, ct = Math.cos(tl), st = Math.sin(tl);
+    const ry = rot + tiltX + dragYaw, cs = Math.cos(ry), sn = Math.sin(ry), tl = 0.18 + tiltY + dragPitch, ct = Math.cos(tl), st = Math.sin(tl);
     ctx.globalCompositeOperation = "lighter";
     const step = tiny ? 12 : 1;
     for (let i = 0; i < pts.length; i += step) {
@@ -130,5 +135,12 @@
     setMic(v) { mic = Math.max(0, Math.min(1, v)); },                  // your voice loudness
     setSpectrum(arr) { spectrum = arr; },                               // his voice, by pitch
     setBurst(v) { burst = Math.max(0, Math.min(1, v)); },              // going inside: it opens up
+    grab(on) { held = on; if (on) { vYaw = 0; vPitch = 0; } },          // a finger/mouse is on it
+    turn(dx, dy, dtS) {                                                 // drag by dx/dy pixels
+      dragYaw += dx * 0.008; dragPitch = Math.max(-0.9, Math.min(0.9, dragPitch + dy * 0.006));
+      if (dtS > 0) { vYaw = (dx * 0.008) / dtS; vPitch = (dy * 0.006) / dtS; }
+    },
+    setZoom(z) { zoom = Math.max(0.85, Math.min(1.35, z)); },           // pinch/scroll: closer before diving in
+    zoom: () => zoomShown,
   };
 })();

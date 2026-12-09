@@ -21,7 +21,7 @@
       <div class="in-crumb"><b>Inside the core</b><span id="in-crumb"></span></div>
     </div>
     <div class="in-say" id="in-say"><div id="in-you"></div><div id="in-jarvis"></div></div>
-    <div class="in-hint" id="in-hint">Tap a part of your life to look inside it</div>
+    <div class="in-hint" id="in-hint"></div>
     <aside class="in-card glass" id="in-card" hidden></aside>`;
   document.body.append(layer);
   const canvas = $("inside-canvas"), ctx = canvas.getContext("2d"), card = $("in-card");
@@ -160,6 +160,11 @@
     const dpr = canvas.width / innerWidth, W = canvas.width, H = canvas.height;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    zoomShown += (zoomAcc - zoomShown) * Math.min(1, dt * 10);
+    if (Math.abs(zoomShown) > 0.002 && zoomAt) {
+      const k = 1 + zoomShown * 0.22;
+      ctx.translate(zoomAt[0], zoomAt[1]); ctx.scale(k, k); ctx.translate(-zoomAt[0], -zoomAt[1]);
+    }
     // the sphere's outline and quiet ticks: you're inside it
     ctx.globalAlpha = fade;
     ctx.strokeStyle = "rgba(120,225,255,.22)"; ctx.lineWidth = 1;
@@ -236,7 +241,7 @@
     ctx.globalAlpha = 1;
     raf = requestAnimationFrame(draw);
   }
-  let hitAreas = [];
+  let hitAreas = [], zoomShown = 0;
 
   // ---------- tapping ----------
   function pick(x, y) {
@@ -248,10 +253,52 @@
   }
   canvas.addEventListener("pointermove", (ev) => { const g = pick(ev.clientX, ev.clientY); hover = g; canvas.style.cursor = g ? "pointer" : "default"; });
   canvas.addEventListener("click", (ev) => {
+    if (tMoved > 8) return;
     const g = pick(ev.clientX, ev.clientY);
     if (!g) return;
     if (g.it) openItem(g.it); else focusOn(g.key);
   });
+
+  // ---------- your hands inside: drag turns the sphere; pinch/scroll in on a part to look inside it, out to step back ----------
+  let zoomAcc = 0, zoomAt = null, zoomSpring = null, zoomLock = 0;   // one scroll = one step (trackpads keep scrolling after you stop)
+  const tp = new Map(); let tPinch = null, tLast = null, tMoved = 0;
+  function nearestTo(x, y) {
+    let best = null, bd = 1e9;
+    for (const o of hitAreas) { const d = Math.hypot(o.x - x, o.y - y); if (d < bd) { bd = d; best = o.gp; } }
+    return best;
+  }
+  function zoomStep(amount, x, y) {
+    if (performance.now() < zoomLock) return;
+    zoomAcc = Math.max(-1, Math.min(1, zoomAcc + amount));
+    zoomAt = [x, y];
+    clearTimeout(zoomSpring);
+    zoomSpring = setTimeout(() => { zoomAcc = 0; }, 420);                // stop early: it settles back
+    if (zoomAcc >= 0.8) {                                               // in: the part under your fingers (or nearest)
+      zoomAcc = 0; zoomLock = performance.now() + 800;
+      const g = pick(x, y) || nearestTo(x, y);
+      if (g && g.it) openItem(g.it); else if (g && g.key) focusOn(g.key);
+    } else if (zoomAcc <= -0.8) { zoomAcc = 0; zoomLock = performance.now() + 800; back(); }   // out: one level back
+  }
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (open) zoomStep(-e.deltaY * 0.004, e.clientX, e.clientY); }, { passive: false });
+  canvas.addEventListener("pointerdown", (e) => {
+    tp.set(e.pointerId, [e.clientX, e.clientY]);
+    if (tp.size === 1) { tLast = [e.clientX, e.clientY]; tMoved = 0; }
+    if (tp.size === 2) { const [a, b] = [...tp.values()]; tPinch = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!tp.has(e.pointerId)) return;
+    tp.set(e.pointerId, [e.clientX, e.clientY]);
+    if (tp.size >= 2 && tPinch) {
+      const [a, b] = [...tp.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      zoomStep((d - tPinch) / 160, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); tPinch = d; tMoved = 99; return;
+    }
+    const dx = e.clientX - tLast[0];
+    tMoved += Math.abs(dx) + Math.abs(e.clientY - tLast[1]);
+    spin += dx * 0.006;                                                  // the sphere around you turns with your hand
+    tLast = [e.clientX, e.clientY];
+  });
+  const tUp = (e) => { tp.delete(e.pointerId); if (tp.size < 2) tPinch = null; };
+  canvas.addEventListener("pointerup", tUp); canvas.addEventListener("pointercancel", tUp);
 
   // ---------- looking into one part ----------
   function focusOn(key) {
@@ -334,7 +381,7 @@
   function coreRect() {
     const c = $("v2-core"), r = c ? c.getBoundingClientRect() : null;
     if (!r || !r.width) return { x: innerWidth / 2, y: innerHeight / 2, R: 120 };
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, R: r.width * 0.38 };
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, R: r.width * 0.38 * (window.Orb && Orb.zoom ? Orb.zoom() : 1) };
   }
   function enterCore(focusKey, query, quick) {
     if (!query) { hits = new Map(); lastQuery = ""; }
@@ -347,7 +394,7 @@
       // start exactly where the core is, looking like the core, then open up
       sphere = coreRect();
       for (const p of parts) { const q = spherePoint(p); p.x = q[0]; p.y = q[1]; }
-      open = true; layer.hidden = false; fade = 1; fadeTarget = 1;
+      open = true; layer.hidden = false; fade = 1; fadeTarget = 1; zoomLock = performance.now() + 1000; zoomAcc = 0;
       document.body.classList.add("inside-open");
       if (core) core.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: "forwards" });
       groups = []; morphT = 1;
@@ -389,5 +436,7 @@
     .observe($(from), { childList: true, characterData: true, subtree: true });
   mirror("caption-jarvis", "in-jarvis"); mirror("caption-you", "in-you");
 
+  $("in-hint").textContent = matchMedia("(pointer: coarse)").matches ? "Pinch into a part to look inside · pinch out to go back"
+    : "Scroll into a part to look inside · scroll out to go back · or click";
   window.Inside = { enter: enterCore, exit, travel, find: (q) => enterCore(null, q), isOpen: () => open, focus: (k) => focusOn(k) };
 })();

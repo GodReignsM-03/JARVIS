@@ -138,7 +138,7 @@
   topRight.prepend($("status"));
   topRight.append($("wake-toggle"));
   // the command bar: type field + setup pill at the bottom of the stage
-  dock.append($("type-form"), $("setup-pill"), $("setup-menu"));
+  dock.append($("type-form"), $("hold-talk"), $("setup-pill"), $("setup-menu"));
   $("type-input").placeholder = "Ask J.A.R.V.I.S. or type…";
 
   // the core: one canvas, flown between the big slot on Command and the small one top-right
@@ -159,7 +159,7 @@
       <div class="cmd-center">
         <div class="core-slot" id="core-slot"></div>
         <div class="cmd-voice" id="v2-voice-home"></div>
-        <button class="enter-core" id="enter-core"><i></i>Enter the core</button>
+        <div class="core-hint" id="core-hint"></div>
       </div>
       <div class="cmd-right stack">
         <div class="glass panel one-card">
@@ -437,7 +437,64 @@
     if (!sheet.hidden && !e.target.closest(".v-sheet-box")) sheet.hidden = true;
   });
   $("core-mini").addEventListener("click", () => go("command"));
-  $("enter-core").addEventListener("click", (e) => { e.stopPropagation(); go("inside"); });
+  // ---------- your hands on the core (Command screen): drag turns it, pinch/scroll dives in, double-tap dives in ----------
+  const touchy = matchMedia("(pointer: coarse)").matches;
+  const hintSeen = () => { try { return localStorage.getItem("jarvis.dove") === "1"; } catch (_) { return false; } };
+  $("core-hint").textContent = hintSeen() ? "" : touchy ? "Drag to turn the core · pinch into it to go inside" : "Drag to turn the core · scroll into it to go inside";
+  const cpts = new Map();
+  let cPinch = null, cLast = null, cMoved = 0, cTap = 0, cZoom = 1, cSpring = null;
+  const diveIn = () => {
+    try { localStorage.setItem("jarvis.dove", "1"); } catch (_) {}
+    $("core-hint").textContent = "";
+    go("inside");
+    setTimeout(() => { cZoom = 1; window.Orb && Orb.setZoom(1); }, 400);
+  };
+  function setCoreZoom(z) {
+    cZoom = Math.max(0.9, Math.min(1.3, z));
+    if (window.Orb) Orb.setZoom(cZoom);
+    if (cZoom >= 1.24) { cZoom = 1.24; diveIn(); return; }
+    clearTimeout(cSpring);
+    cSpring = setTimeout(() => { if (!cpts.size) { cZoom = 1; window.Orb && Orb.setZoom(1); } }, 380);   // let go early: it settles back
+  }
+  core.addEventListener("pointerdown", (e) => {
+    if (view_ !== "command") return;
+    cpts.set(e.pointerId, [e.clientX, e.clientY]);
+    try { core.setPointerCapture(e.pointerId); } catch (_) {}
+    if (cpts.size === 1) { cLast = [e.clientX, e.clientY, performance.now()]; cMoved = 0; window.Orb && Orb.grab(true); }
+    if (cpts.size === 2) { const [a, b] = [...cpts.values()]; cPinch = [Math.hypot(a[0] - b[0], a[1] - b[1]), cZoom]; }
+  });
+  core.addEventListener("pointermove", (e) => {
+    if (!cpts.has(e.pointerId)) return;
+    cpts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (cpts.size >= 2 && cPinch) {
+      const [a, b] = [...cpts.values()];
+      setCoreZoom(cPinch[1] * Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.max(20, cPinch[0])); cMoved = 99; return;
+    }
+    const t = performance.now(), dx = e.clientX - cLast[0], dy = e.clientY - cLast[1];
+    cMoved += Math.abs(dx) + Math.abs(dy);
+    if (window.Orb) Orb.turn(dx, dy, (t - cLast[2]) / 1000);
+    cLast = [e.clientX, e.clientY, t];
+  });
+  const cUp = (e) => {
+    if (!cpts.has(e.pointerId)) return;
+    cpts.delete(e.pointerId);
+    if (cpts.size < 2) cPinch = null;
+    if (cpts.size) return;
+    window.Orb && Orb.grab(false);
+    if (cZoom !== 1 && cZoom < 1.24) setCoreZoom(cZoom);
+    if (cMoved < 8 && e.type === "pointerup") {
+      const now = performance.now();
+      if (now - cTap < 330) { cTap = 0; diveIn(); } else cTap = now;   // double-tap: straight in
+    }
+  };
+  core.addEventListener("pointerup", cUp);
+  core.addEventListener("pointercancel", cUp);
+  core.addEventListener("click", () => { if (view_ !== "command") go("command"); });   // the small core: tap to come home
+  core.addEventListener("wheel", (e) => {
+    if (view_ !== "command") return;
+    e.preventDefault();
+    setCoreZoom(cZoom - e.deltaY * 0.0012);
+  }, { passive: false });
   addEventListener("resize", () => placeCore(false));
   views.addEventListener("scroll", () => { if (view_ === "command") placeCore(false); }, { passive: true });
   new ResizeObserver(() => placeCore(false)).observe(views);

@@ -33,6 +33,21 @@ const { chromium } = require('playwright');
     await p.goto('http://127.0.0.1:4700/?ui=new'); await p.click('#boot'); await p.waitForTimeout(2500);
     check(await p.evaluate(() => window.V2 && window.V2.current() === 'command'), 'starts on command');
     check(await p.evaluate(() => document.getElementById('v2-core').getBoundingClientRect().width) > 300, 'the core is big on Command');
+    // MK XV.4: your hands on the core. Drag turns it; scrolling into it takes you inside; scrolling into a part opens it
+    const cr = await p.evaluate(() => { const r = document.getElementById('v2-core').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await p.mouse.move(cr[0], cr[1]); await p.mouse.down(); await p.mouse.move(cr[0] + 120, cr[1] + 10, { steps: 6 }); await p.mouse.up();
+    check(!(await p.evaluate(() => window.Inside.isOpen())), 'dragging the core turns it (does not go inside)');
+    await p.mouse.move(cr[0], cr[1]);
+    for (let i = 0; i < 8; i++) { await p.mouse.wheel(0, -120); await p.waitForTimeout(40); }
+    await p.waitForTimeout(2500);
+    check(await p.evaluate(() => window.Inside.isOpen()), 'scrolling into the core goes inside');
+    const part = await p.evaluate(() => (window.__insidePlaced || []).find((x) => x.key === 'skills'));
+    if (part) { await p.mouse.move(part.x, part.y); for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, -120); await p.waitForTimeout(40); } }
+    await p.waitForTimeout(1500);
+    check((await p.textContent('#in-crumb')).includes('Skills'), 'scrolling into a part opens it');
+    for (let k = 0; k < 2; k++) { for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, 120); await p.waitForTimeout(40); } await p.waitForTimeout(1200); }
+    await p.waitForTimeout(1500);
+    check(!(await p.evaluate(() => window.Inside.isOpen())), 'scrolling out steps back out of the core');
     setReply('data: {"type":"view","view":"money"}\n\ndata: {"type":"sentence","text":"Your finances, sir."}\n\n' + done);
     await p.evaluate(() => window.__say('jarvis pull up my money')); await p.waitForTimeout(6500);
     check(await p.evaluate(() => window.V2.current()) === 'money', 'voice view event -> money');
