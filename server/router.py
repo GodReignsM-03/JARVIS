@@ -232,6 +232,11 @@ def _date():
 
 
 Q = r"^(?:hey |ok |okay |so |um |uh )*(?:jarvis[, ]+)?"
+def _wt(fn):   # this answer needs the words he said (defined later in the file)
+    fn.wants_text = True
+    return fn
+
+
 INTENTS = [
     (re.compile(Q + r"(how much|how many (liters|ounces|glasses) of) water (have i (had|drunk|drank)|did i (have|drink)|do i have left|is left|today|so far)"), _water),
     (re.compile(Q + r"how much water (left|to go)"), _water),
@@ -250,6 +255,9 @@ INTENTS = [
     (re.compile(Q + r"(what are my reminders|what reminders do i have|do i have any reminders|any reminders)"), _reminders),
     (re.compile(Q + r"what(?:'s|s| is) (my|today'?s) one thing"), _one_thing),
     (re.compile(Q + r"(how are my vitals|how(?:'s|s| is| are) my (vitals|numbers|stats)( looking)?|vitals (check|report|update))"), lambda: _vitals()),
+    (re.compile(Q + r"how(?:'s|s| is| are) (?:my )?(?:cross ?spurs?(?: co)?(?:'s)?|the business|business|personal|tiktok|tik tok|instagram|insta|ig|socials?|social media)"
+                    r"(?: (?:tiktok|tik tok|instagram|insta|ig|socials?|social media))?(?: accounts?)?(?: doing| growing| looking)?"), _wt(lambda t: _socials_q(t))),
+    (re.compile(Q + r"how many followers (?:do i have|have i got)(?: on (?:my )?(?:personal |business |cross ?spurs? )?(?:tiktok|tik tok|instagram|insta))?"), _wt(lambda t: _followers_q(t))),
     (re.compile(Q + r"what time is it"), _clock),
     (re.compile(Q + r"(what(?:'s|s| is) (the|today'?s) date|what day is (it|today))"), _date),
 ]
@@ -265,7 +273,7 @@ def instant(text: str) -> str | None:
     for pat, fn in INTENTS:
         if pat.match(t) and pat.match(t).end() >= len(t) - 12:  # the question must be (nearly) the whole message
             try:
-                return fn(t) if fn is _routine else fn()
+                return fn(t) if fn is _routine or getattr(fn, "wants_text", False) else fn()
             except Exception as e:
                 print(f"[router] {fn.__name__}: {type(e).__name__}: {e}", flush=True)
                 return None
@@ -277,7 +285,8 @@ _NAV_VERB = r"(?:can you |could you |please |go ahead and )?(?:pull up|bring up|
             r"switch to|navigate to|load(?: up)?|let me see|put up|jump to|back to|go back to|take me back to|return to)"
 _NAV = [
     ("business", r"(?:(?:the )?(?:analytics|numbers|stats|growth|sales|dashboard|metrics) (?:on|for|of|from) )?(?:cross ?spurs?(?: co(?:mpany)?\.?)?(?:'s)?(?: (?:analytics|numbers|stats|growth|sales|store|shop|dashboard))?|"
-                 r"(?:my |the )?(?:business|store|shop|sales|analytics|growth|followers|socials?|social media)(?: analytics| numbers| stats)?)"),
+                 r"(?:my |the )?(?:business|store|shop|sales|analytics|growth)(?: analytics| numbers| stats)?)"),
+    ("socials", r"(?:my |the )?(?:personal )?(?:socials?|social media|followers|instagram|insta|tiktok|tik tok)(?: accounts?| numbers| stats)?"),
     ("vitals", r"(?:my |the |system )*vitals|(?:my )?(?:stats|numbers|scorecard)"),
     ("money", r"(?:my |the )?(?:money|finances?|bank(?: account)?s?|accounts|budget|spending|wallet)"),
     ("training", r"(?:my |the )?(?:training|workouts?|gym|fitness|lifting|weight|fuel|nutrition|diet|macros)"),
@@ -291,7 +300,7 @@ _NAV_SAY = {
     "command": "Back to the core, sir.", "vitals": "Your vitals, sir.", "money": "Your finances, sir.",
     "training": "Training, sir.", "routines": "Your routines, sir.", "reports": "Your reports, sir.",
     "system": "Systems, sir.", "inside": "Taking you inside, sir.", "find": "Searching the core, sir.",
-    "business": "Cross Spur, sir. The store and accounts aren't connected yet, so there's nothing live on it.",
+    "business": "Cross Spur, sir.", "socials": "Your socials, sir.",
 }
 _INSIDE = re.compile(r"^(?:hey |ok |okay )?(?:jarvis,? )?(?:can you |please )?(?:take me |let me |let's |go |bring me )?(?:back )?"
                      r"(?:inside|into|in) (?:the |your )?(?:core|brain|mind)(?: please)?(?: jarvis)?$|"
@@ -331,8 +340,8 @@ def navigate(text: str) -> tuple[str, str] | None:
             say = _NAV_SAY[v]
             if v == "business":
                 from . import vitals
-                if vitals.business_connected():
-                    say = "Cross Spur, sir."
+                if not vitals.business_connected():
+                    say = "Cross Spur, sir. Its Instagram and TikTok aren't connected yet."
             return v, say
     return None
 
@@ -342,6 +351,33 @@ _VITALS_Q = re.compile(r"\bvitals\b|how(?:'s|s| is| are) my (?:numbers|stats)")
 
 def is_vitals(text: str) -> bool:
     return bool(_VITALS_Q.search(text.lower()))
+
+
+_SOC = re.compile(r"how(?:'s|s| is| are) (?:my )?(?:(?P<biz>cross ?spurs?(?: co)?(?:'s)?|the business|business)|(?P<pers>personal)?)\s*"
+                  r"(?P<plat>tiktok|tik tok|instagram|insta|ig|socials?|social media|accounts?)?(?: accounts?)?(?: doing| growing| looking)?$")
+
+
+def _socials_q(t: str):
+    from . import socials
+    m = _SOC.search(t)
+    if not m or not (m.group("biz") or m.group("pers") or m.group("plat")):
+        return None
+    if m.group("biz") and not m.group("plat") and not re.search(r"growing|followers|socials|doing", t):
+        return None
+    owner = "business" if m.group("biz") else "personal" if m.group("pers") else None
+    p = (m.group("plat") or "").replace(" ", "")
+    platform = "tt" if p in ("tiktok",) else "ig" if p in ("instagram", "insta", "ig") else None
+    return socials.spoken(owner, platform)
+
+
+def _followers_q(t: str):
+    from . import socials
+    m = re.search(r"how many followers (?:do i have|have i got)(?: on (?:my )?(?:(?P<pers>personal|business|cross ?spur) )?(?P<plat>tiktok|tik tok|instagram|insta))?", t)
+    if not m:
+        return None
+    owner = {"personal": "personal", "business": "business"}.get(m.group("pers") or "", "business" if (m.group("pers") or "").startswith("cross") else None)
+    p = (m.group("plat") or "").replace(" ", "")
+    return socials.spoken(owner, "tt" if p == "tiktok" else "ig" if p in ("instagram", "insta") else None)
 
 
 def _vitals():

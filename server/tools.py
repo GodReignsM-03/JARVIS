@@ -351,6 +351,11 @@ from . import weekly  # noqa: E402
 TOOLS += weekly.TOOLS
 HANDLERS.update(weekly.HANDLERS)
 
+# MK XV-b: Instagram and TikTok (read-only)
+from . import socials as _socials  # noqa: E402
+TOOLS += _socials.TOOLS
+HANDLERS.update(_socials.HANDLERS)
+
 # MK XV: vitals and screens he can ask for
 from . import vitals as _vitals  # noqa: E402
 TOOLS += _vitals.TOOLS

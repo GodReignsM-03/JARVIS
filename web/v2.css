@@ -520,3 +520,9 @@ body.v2 .chip.hold.on { color: #021014; background: #7fe3ff; }
   body.v2 .chip.hold span { display: none; }
   body.v2 .chip.hold::before { width: 18px; height: 18px; }
 }
+
+/* MK XV-b socials */
+.t-soc .t-val { font-size: 30px; }
+.rows.posts li span { font-size: 13.5px; }
+.rows.posts li em { font-style: normal; color: var(--v-muted); font-size: 12px; }
+.rows.posts li.best span { color: #ffe1a8; }

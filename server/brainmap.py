@@ -45,6 +45,22 @@ def _activity(n_today: int, scale: int = 3) -> float:
     return round(min(1.0, n_today / scale), 2)
 
 
+def _social_items(owner: str) -> list[dict]:
+    try:
+        from . import socials
+        cards = [c for c in socials.dashboard()["accounts"] if c["owner"] == owner]
+    except Exception:
+        return []
+    out = []
+    for c in cards:
+        out.append({"title": f"{c['platform_name']} @{c['username'] or ''} · {c['followers'] if c['followers'] is not None else '—'} followers",
+                    "kind": "social", "ref": c["id"], "group": c["platform_name"]})
+        for p in c["posts"][:8]:
+            out.append({"title": (p["caption"] or "(no caption)").split("\n")[0][:60], "kind": "post", "ref": f"{c['id']}|{p['post_id']}",
+                        "group": c["platform_name"]})
+    return out
+
+
 def atoms() -> dict:
     now = _now()
     day = now.strftime("%Y-%m-%d")
@@ -128,10 +144,18 @@ def atoms() -> dict:
     cs = [{"title": p["title"], "kind": "page", "ref": p["path"], "group": p["folder"]} for p in pages if p["cross"]]
     cs += [{"title": m["fact"][:80], "kind": "memory", "ref": str(m["id"]), "group": "memory"} for m in mem if CROSS.search(m["fact"])]
     cs += [{"title": r["title"], "kind": "report", "ref": str(r["id"]), "group": "reports"} for r in reps if CROSS.search(f"{r['title']} {r['summary'] or ''}")]
+    soc = _social_items("business")
+    cs = soc + cs
     out.append({"key": "cross", "name": "Cross Spur", "count": len(cs),
                 "activity": _activity(sum(1 for p in pages if p["cross"] and p["mtime"] >= start_ts), 2),
-                "detail": "store and platforms not connected yet" if not cs else f"{len(cs)} notes, memories and reports",
+                "detail": ("store and platforms not connected yet" if not cs else
+                           f"{sum(1 for x in soc if x['kind'] == 'social')} accounts · {len(cs) - len(soc)} notes" if soc else f"{len(cs)} notes, memories and reports"),
                 "items": cs[:MAX_ITEMS]})
+
+    # Socials: his personal Instagram and TikTok (read-only)
+    ps = _social_items("personal")
+    out.append({"key": "socials", "name": "Socials", "count": len(ps), "activity": 0.3 if ps else 0,
+                "detail": f"{sum(1 for x in ps if x['kind'] == 'social')} accounts" if ps else "not connected yet", "items": ps})
 
     # Reports: background research and plans
     out.append({"key": "reports", "name": "Reports", "count": len(reps),
@@ -208,6 +232,25 @@ def item(kind: str, ref: str) -> dict:
                 rows = c.execute("SELECT lb FROM weights WHERE local_day=?", (ref,)).fetchall()
                 body = ", ".join(f"{r['lb']:g} lb" for r in rows)
         return {"ok": True, "title": ref, "where": kind, "body": body or "Nothing logged."}
+    if kind in ("social", "post"):
+        from . import socials
+        acc_id, _, post_id = ref.partition("|")
+        c = next((x for x in socials.dashboard()["accounts"] if x["id"] == acc_id), None)
+        if not c:
+            return {"ok": False, "error": "Not connected any more."}
+        if kind == "social":
+            ch = c["change_7d"]
+            body = (f"{c['followers'] if c['followers'] is not None else '—'} followers"
+                    + (f" ({'+' if ch >= 0 else ''}{ch} this week)" if ch is not None else f" · tracking {c['days_tracked']} days")
+                    + f"\n{c['latest'].get('posts') or '—'} posts" + (f" · {c['latest'].get('likes')} likes" if c["latest"].get("likes") else ""))
+            return {"ok": True, "title": f"{c['platform_name']} @{c['username'] or ''}", "where": c["owner_name"], "body": body}
+        p = next((x for x in c["posts"] if x["post_id"] == post_id), None)
+        if not p:
+            return {"ok": False, "error": "Not found."}
+        stats = " · ".join(x for x in [f"{p['views']:,} views" if p["views"] is not None else "", f"{p['likes']:,} likes" if p["likes"] is not None else "",
+                                        f"{p['comments']:,} comments" if p["comments"] is not None else ""] if x)
+        return {"ok": True, "title": c["platform_name"] + " post", "where": c["owner_name"], "when": (p["posted_utc"] or "")[:10],
+                "body": (p["caption"] or "(no caption)") + ("\n\n" + stats if stats else "") + (f"\n\n{p['url']}" if p["url"] else "")}
     return {"ok": False, "error": "Unknown item."}
 
 

@@ -29,7 +29,7 @@
   $("in-hint").textContent = coarse ? "Drag to look around · pinch to fly closer · tap to open" : "Drag to look around · scroll to fly closer · click to open";
 
   const GOLD = [240, 210, 150], CYAN = [150, 232, 255], WHITE = [240, 252, 255];
-  const SCREEN = { money: "money", training: "training", routines: "routines", cross: "business", reports: "reports", brain: "system", memory: "system", skills: "system" };
+  const SCREEN = { money: "money", training: "training", routines: "routines", cross: "business", socials: "socials", reports: "reports", brain: "system", memory: "system", skills: "system" };
   const SPHERE = 10;                         // the core's radius, in world units
   const MIN_D = 0.9, MAX_D = 30, HOME_D = innerWidth < innerHeight ? 16.5 : 19;   // phones (portrait) stand a bit further back
 
@@ -60,7 +60,7 @@
   }
   function subFor(a) {
     if (!a.count) return "empty for now";
-    const unit = { brain: "notes", memory: "facts", skills: "playbooks", training: "entries", cross: "notes", reports: "reports" }[a.key];
+    const unit = { brain: "notes", memory: "facts", skills: "playbooks", training: "entries", cross: "items", socials: "items", reports: "reports" }[a.key];
     if (unit) return `${a.count} ${unit}`;
     if (a.key === "routines") { const m = /(\d+) of (\d+) done today/.exec(a.detail || ""); return m ? `${m[1]} of ${m[2]} today` : `${a.count} steps`; }
     if (a.key === "money") return (a.detail || "").split(" · ")[0];

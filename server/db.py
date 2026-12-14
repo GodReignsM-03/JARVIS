@@ -58,6 +58,8 @@ def init() -> None:
     fitness.init()
     money.init()
     rituals.init()
+    from . import socials
+    socials.init()
     migrations.run()
 
 

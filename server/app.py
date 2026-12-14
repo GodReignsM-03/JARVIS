@@ -1,5 +1,6 @@
 """Jarvis web server. Serves ONLY the allowlisted web/ files plus the /api routes."""
 import asyncio
+import urllib.parse
 import json
 import time
 
@@ -123,6 +124,63 @@ async def vitals_api():
     """MK XV: his six vitals with trends, from his own data."""
     from . import vitals
     return await asyncio.to_thread(vitals.all_vitals)
+
+
+@app.get("/api/socials")
+async def socials_api():
+    from . import socials
+    return await asyncio.to_thread(socials.dashboard)
+
+
+def _public_base(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    host = request.headers.get("x-forwarded-host", request.headers.get("host", ""))
+    return f"{proto}://{host}"
+
+
+@app.post("/api/social/app")
+async def social_app(request: Request):
+    """The Instagram / TikTok developer-app keys, pasted in the setup box (never in chat)."""
+    from . import socials
+    b = await _small_json(request)
+    socials.init()
+    db.set_setting("social_public_base", _public_base(request))
+    return await asyncio.to_thread(socials.save_app, str(b.get("platform", "")), str(b.get("id", "")), str(b.get("secret", "")))
+
+
+@app.get("/api/social/connect")
+async def social_connect(request: Request, platform: str = "", owner: str = ""):
+    from . import socials
+    r = socials.connect_url(platform, owner, _public_base(request))
+    if not r["ok"]:
+        return Response(status_code=303, headers={"Location": "/?social=fail&msg=" + urllib.parse.quote(r["error"])})
+    return Response(status_code=303, headers={"Location": r["url"]})
+
+
+@app.get("/api/social/callback")
+async def social_callback(code: str = "", state: str = "", error: str = "", error_description: str = ""):
+    from . import socials
+    r = await asyncio.to_thread(socials.callback, code, state, error_description or error)
+    msg = (("Connected" + (f" @{r['username']}" if r.get("username") else "")) if r["ok"] else r["error"])
+    if r.get("ok") and r.get("warning"):
+        msg += f" (first check: {r['warning']})"
+    return Response(status_code=303, headers={"Location": f"/?social={'ok' if r['ok'] else 'fail'}&msg=" + urllib.parse.quote(msg)})
+
+
+@app.post("/api/social/refresh")
+async def social_refresh():
+    from . import socials
+    return await asyncio.to_thread(socials.refresh_all, True)
+
+
+@app.post("/api/social/disconnect")
+async def social_disconnect(request: Request):
+    from . import socials
+    b = await _small_json(request)
+    acc = str(b.get("account", ""))
+    if acc not in {f"{p}:{o}" for p in socials.PLATFORMS for o in socials.OWNERS}:
+        return {"ok": False, "error": "Unknown account."}
+    return await asyncio.to_thread(socials.disconnect, acc)
 
 
 @app.get("/api/brainmap")

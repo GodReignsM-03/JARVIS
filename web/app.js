@@ -1002,3 +1002,54 @@ $("boot").addEventListener("click", boot, { once: true });
 fetch("/api/health").then((r) => r.json()).then((h) => {
   if (h.mark) { $("boot-mark").textContent = h.mark.replace("MK", "MARK"); $("mark").textContent = h.mark; }
 }).catch(() => {});
+
+// ---------- MK XV-b: Instagram & TikTok setup (read-only) ----------
+const SOC_ROWS = [["ig", "business", "Cross Spur · Instagram"], ["ig", "personal", "Personal · Instagram"],
+                  ["tt", "business", "Cross Spur · TikTok"], ["tt", "personal", "Personal · TikTok"]];
+let SOC = null;
+async function socRefresh() {
+  try { SOC = await (await fetch("/api/socials")).json(); } catch (_) { return; }
+  const any = SOC.accounts.length > 0;
+  $("soc-btn").hidden = any;
+  const base = location.origin + "/api/social/callback";
+  $("soc-redirect").value = base;
+  $("soc-ig-ok").textContent = SOC.apps.ig ? "✓ saved" : "";
+  $("soc-tt-ok").textContent = SOC.apps.tt ? "✓ saved" : "";
+  $("soc-accounts").innerHTML = SOC_ROWS.map(([p, o, label]) => {
+    const c = SOC.accounts.find((a) => a.id === `${p}:${o}`);
+    const ready = SOC.apps[p];
+    const status = c ? (c.error ? `⚠ ${esc(c.error)}` : `✓ @${esc(c.username || "connected")}${c.followers != null ? " · " + c.followers.toLocaleString() + " followers" : ""}`)
+      : ready ? "Not connected" : "Save the keys above first";
+    return `<div class="soc-row"><div><b>${label}</b><div class="sub">${status}</div></div>` +
+      (c ? `<button class="chip" data-soc-off="${p}:${o}">Disconnect</button>`
+         : `<a class="chip ${ready ? "" : "off"}" href="${ready ? `/api/social/connect?platform=${p}&owner=${o}` : "#"}">Connect</a>`) + `</div>`;
+  }).join("");
+  document.querySelectorAll("[data-soc-off]").forEach((b) => b.onclick = async () => {
+    if (!confirm("Disconnect this account? J.A.R.V.I.S. stops reading it (its past numbers stay).")) return;
+    await fetch("/api/social/disconnect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account: b.dataset.socOff }) });
+    socRefresh(); if (window.V2) window.V2.refresh();
+  });
+}
+async function socSave(platform) {
+  const id = $(`soc-${platform}-id`).value.trim(), secret = $(`soc-${platform}-secret`).value.trim();
+  const r = await (await fetch("/api/social/app", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ platform, id, secret }) })).json().catch(() => ({ ok: false, error: "Couldn't reach the server." }));
+  $(`soc-${platform}-ok`).textContent = r.ok ? "✓ saved" : "✗ " + r.error;
+  if (r.ok) { $(`soc-${platform}-secret`).value = ""; socRefresh(); }
+}
+$("soc-ig-save").addEventListener("click", () => socSave("ig"));
+$("soc-tt-save").addEventListener("click", () => socSave("tt"));
+$("soc-copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("soc-redirect").value); $("soc-copied").textContent = "Copied"; } catch (_) { $("soc-redirect").select(); } });
+$("soc-btn").addEventListener("click", () => { $("soc-setup").hidden = false; socRefresh(); });
+$("soc-close").addEventListener("click", () => { $("soc-setup").hidden = true; });
+window.openSocials = () => { $("soc-setup").hidden = false; socRefresh(); };
+// coming back from Instagram/TikTok's sign-in page
+(function () {
+  const q = new URLSearchParams(location.search);
+  if (!q.get("social")) return;
+  $("soc-msg").textContent = (q.get("social") === "ok" ? "✓ " : "✗ ") + (q.get("msg") || "");
+  history.replaceState(null, "", location.pathname);
+  // show the result once he's tapped to wake (the box must not sit on top of the wake screen)
+  $("boot").addEventListener("click", () => setTimeout(() => { $("soc-setup").hidden = false; socRefresh(); }, 400), { once: true });
+})();
+socRefresh();

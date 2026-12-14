@@ -114,6 +114,7 @@
         <button id="lv-btn" class="chip warn" hidden>Faster voice on this laptop</button>
         <button id="mail-btn" class="chip warn" hidden>Update Google script</button>
         <button id="hear-btn" class="chip warn" hidden>Upgrade hearing</button>
+        <button id="soc-btn" class="chip warn" hidden>Connect Instagram &amp; TikTok</button>
       </div>
     </footer>
   </div>
@@ -182,6 +183,29 @@
       <div class="sub">The key only works for this one repo. Your vault stays private on your GitHub.</div>
       <div id="vault-msg" class="sub"></div>
       <button id="vault-close" class="chip">Close</button>
+    </div>
+  </div>
+
+  <div id="soc-setup" class="modal" hidden>
+    <div class="modal-box">
+      <h2>Connect Instagram &amp; TikTok (read-only)</h2>
+      <div class="sub">J.A.R.V.I.S. can read followers and recent posts. He can never post, comment or message.</div>
+      <ol class="steps">
+        <li><b>1 · Instagram app keys</b> (from your Meta developer app → Instagram → API setup with Instagram login):
+          <input id="soc-ig-id" placeholder="Instagram app ID" autocomplete="off" inputmode="numeric">
+          <input id="soc-ig-secret" type="password" placeholder="Instagram app secret" autocomplete="off">
+          <button id="soc-ig-save" class="chip">Save Instagram keys</button> <span id="soc-ig-ok" class="sub"></span></li>
+        <li><b>2 · TikTok app keys</b> (from your TikTok developer app → Sandbox → App details):
+          <input id="soc-tt-id" placeholder="TikTok client key" autocomplete="off">
+          <input id="soc-tt-secret" type="password" placeholder="TikTok client secret" autocomplete="off">
+          <button id="soc-tt-save" class="chip">Save TikTok keys</button> <span id="soc-tt-ok" class="sub"></span></li>
+        <li><b>3 · Redirect address</b> (paste this into both apps exactly):
+          <input id="soc-redirect" readonly> <button id="soc-copy" class="chip">Copy</button> <span id="soc-copied" class="sub"></span></li>
+        <li><b>4 · Sign in to each account</b> (one at a time; sign out of the other first if it asks):
+          <div class="soc-grid" id="soc-accounts"></div></li>
+      </ol>
+      <div id="soc-msg" class="sub"></div>
+      <button id="soc-close" class="chip">Close</button>
     </div>
   </div>
 

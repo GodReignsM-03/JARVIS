@@ -275,7 +275,8 @@ SCREENS = {
     "money": "spendable money, the 30-day line, payday and bills",
     "training": "today's session, the week's training, weight line, fuel and water",
     "routines": "routines, streaks, today's one thing, overdue items",
-    "business": "Cross Spur Co. growth and sales (not connected yet: no store or platform data)",
+    "business": "Cross Spur Co.: its Instagram and TikTok followers, growth and recent posts (store not built yet)",
+    "socials": "his personal Instagram and TikTok: followers, growth and recent posts",
     "reports": "background research and plans he asked for",
     "system": "the second brain, activity, diagnostics and setup",
     "inside": "inside the core: everything J.A.R.V.I.S. knows about him as atoms he can explore",
@@ -283,7 +284,12 @@ SCREENS = {
 
 
 def business_connected() -> bool:
-    return False  # MK XV-b connects the store and platforms
+    """Cross Spur's Instagram or TikTok is connected (MK XV-b). The store comes later."""
+    try:
+        from . import socials
+        return any(a["owner"] == "business" for a in socials.accounts())
+    except Exception:
+        return False
 
 
 def show_screen(screen: str) -> dict:
@@ -291,7 +297,7 @@ def show_screen(screen: str) -> dict:
         return {"ok": False, "error": f"No screen called {screen}. Screens: {', '.join(SCREENS)}"}
     out = {"ok": True, "screen": screen}
     if screen == "business" and not business_connected():
-        out["note"] = "Cross Spur's store and social accounts aren't connected yet, so the screen has no live numbers. Say so plainly."
+        out["note"] = "Cross Spur's Instagram and TikTok aren't connected yet, so the screen has no live numbers. Say so plainly."
     return out
 
 

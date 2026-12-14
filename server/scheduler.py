@@ -69,6 +69,12 @@ async def run_forever() -> None:
         except Exception as e:
             print(f"[routines] {type(e).__name__}: {e}", flush=True)
         try:
+            from . import socials
+            if socials.connected() and 6 <= datetime.now(proactive.tools.tz()).hour < 23:
+                await asyncio.to_thread(socials.refresh_all)   # at most every 6 hours
+        except Exception as e:
+            print(f"[socials] {type(e).__name__}: {e}", flush=True)
+        try:
             from . import vault
             await asyncio.to_thread(vault.tick)
         except Exception as e:

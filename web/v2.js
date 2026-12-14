@@ -99,7 +99,7 @@
   const VIEWS = [
     ["command", "Command", "command"], ["vitals", "Vitals", "vitals"], ["money", "Money", "money"],
     ["training", "Training", "training"], ["routines", "Routines", "routines"], ["business", "Cross Spur", "business"],
-    ["reports", "Reports", "reports"], ["system", "System", "system"],
+    ["socials", "Socials", "users"], ["reports", "Reports", "reports"], ["system", "System", "system"],
   ];
   const PHONE_TABS = ["command", "vitals", "money", "training"];
   const hud = $("hud");
@@ -109,9 +109,9 @@
     <div class="v-navlabel">Main</div>
     <div class="v-nav" role="tablist">${VIEWS.slice(0, 5).map(([v, n, ic]) => `<button data-view="${v}" role="tab">${icon(ic)}<span>${n}</span></button>`).join("")}</div>
     <div class="v-navlabel">Work</div>
-    <div class="v-nav">${VIEWS.slice(5, 7).map(([v, n, ic]) => `<button data-view="${v}" role="tab">${icon(ic)}<span>${n}</span></button>`).join("")}</div>
+    <div class="v-nav">${VIEWS.slice(5, 8).map(([v, n, ic]) => `<button data-view="${v}" role="tab">${icon(ic)}<span>${n}</span></button>`).join("")}</div>
     <div class="v-navlabel">J.A.R.V.I.S.</div>
-    <div class="v-nav">${VIEWS.slice(7).map(([v, n, ic]) => `<button data-view="${v}" role="tab">${icon(ic)}<span>${n}</span></button>`).join("")}</div>
+    <div class="v-nav">${VIEWS.slice(8).map(([v, n, ic]) => `<button data-view="${v}" role="tab">${icon(ic)}<span>${n}</span></button>`).join("")}</div>
     <div class="v-railfoot"><div class="v-spend"><div class="v-spend-top"><span>AI this month</span><b id="v2-spend">—</b></div><div class="v-meter"><i id="v2-spend-bar"></i></div></div></div>`);
   rail.id = "v2-rail";
   const stage = h("section", ""); stage.id = "v2-stage";
@@ -186,12 +186,11 @@
     <div class="v-head"><h2>Routines</h2><p>A man of intention: the reps that build him.</p></div>
     <div class="grid rout"><div class="stack" id="rt-a"></div><div class="stack" id="rt-b"></div></div>`);
   view("business", `
-    <div class="v-head"><h2>Cross Spur Co.</h2><p>Growth and sales, live from your store and platforms.</p></div>
-    <div class="glass panel biz-hero"><div class="biz-icon">${icon("store", "ic lg")}</div>
-      <div><h3>Not connected yet</h3><p>No store or platform is connected, so there are no live numbers here, and J.A.R.V.I.S. won't
-      make any up. Next step (MK XV-b): tell him which platforms you post on and where the store runs, and these tiles fill in.</p></div></div>
-    <div class="tiles four ghost">${[["cart", "Sales this month", "Store"], ["store", "Orders", "Store"], ["users", "Followers", "Instagram · TikTok"], ["play", "Views this week", "YouTube · TikTok"]]
-      .map(([ic, t, s]) => `<div class="glass tile"><div class="t-top">${icon(ic)}<span>${t}</span></div><div class="t-val">—</div><div class="t-sub">${s} · not connected</div></div>`).join("")}</div>`);
+    <div class="v-head"><h2>Cross Spur Co.</h2><p>Instagram and TikTok, read-only. The store comes later.</p></div>
+    <div id="biz-body"></div>`);
+  view("socials", `
+    <div class="v-head"><h2>Socials</h2><p>Your personal Instagram and TikTok, read-only.</p></div>
+    <div id="soc-body"></div>`);
   view("reports", `
     <div class="v-head"><h2>Reports</h2><p>Research and plans J.A.R.V.I.S. worked on in the background.</p></div>
     <div class="grid one" id="rep-a"><div class="glass panel empty-state" id="rep-empty">No reports yet. Ask for deep research or a week plan and it lands here.</div></div>`);
@@ -325,7 +324,37 @@
     $("rep-empty").hidden = !!(DASH.reports && DASH.reports.length);
   }
 
+  // ---------- MK XV-b: Instagram & TikTok ----------
+  let SOCD = null;
+  const ago = (iso) => { if (!iso) return ""; const d = (Date.now() - Date.parse(iso)) / 86400000; return d < 1 ? "today" : d < 2 ? "yesterday" : Math.round(d) + " days ago"; };
+  const num = (x) => x == null ? "—" : Number(x).toLocaleString();
+  function socialsHTML(owner) {
+    const cards = (SOCD ? SOCD.accounts : []).filter((c) => c.owner === owner);
+    if (!cards.length) return `<div class="glass panel biz-hero"><div class="biz-icon">${icon("users", "ic lg")}</div>
+      <div><h3>Not connected yet</h3><p>${owner === "business" ? "Connect Cross Spur's Instagram and TikTok" : "Connect your personal Instagram and TikTok"}
+      and the followers, growth and best posts show up here. Read-only: J.A.R.V.I.S. can never post or message.</p>
+      <button class="chip" style="margin-top:12px" onclick="window.openSocials && window.openSocials()">Connect Instagram &amp; TikTok</button></div></div>`;
+    const tot = SOCD.totals[owner], ch = tot.change_7d;
+    const tiles = cards.map((c) => `<div class="glass tile t-soc">
+      <div class="t-top">${icon(c.platform === "tt" ? "play" : "users")}<span>${esc(c.platform_name)} · @${esc(c.username || "")}</span>${c.error ? '<em class="badge">check</em>' : ""}</div>
+      <div class="t-row"><div class="t-val">${num(c.followers)}<small>followers</small></div>${c.change_7d != null ? change({ change: c.change_7d, change_label: (c.change_7d >= 0 ? "+" : "") + c.change_7d.toLocaleString() + " / wk" }) : ""}</div>
+      <div class="t-viz">${line(c.series, { color: "var(--v-cyan)" })}</div>
+      <div class="t-sub">${c.error ? esc(c.error) : c.days_tracked < 7 ? `tracking ${c.days_tracked || 1} day${c.days_tracked === 1 ? "" : "s"} · weekly growth after 7` : `${num(c.latest.posts)} posts${c.latest.likes != null ? " · " + num(c.latest.likes) + " likes" : ""}`}</div></div>`).join("");
+    const posts = cards.flatMap((c) => c.posts.map((p) => ({ ...p, plat: c.platform_name }))).sort((x, y) => String(y.posted_utc).localeCompare(String(x.posted_utc))).slice(0, 10);
+    const best = posts.reduce((m, p) => (!m || (p.views || 0) > (m.views || 0) || (!p.views && !m.views && (p.likes || 0) > (m.likes || 0)) ? p : m), null);
+    return `<div class="grid vit"><div class="stack">
+        <div class="glass panel"><div class="p-head">${icon("users")}<span>${owner === "business" ? "Cross Spur" : "Personal"} · all platforms</span>${ch ? change({ change: ch, change_label: (ch >= 0 ? "+" : "") + ch.toLocaleString() + " this week" }) : ""}</div>
+          <div class="hero-num">${num(tot.followers)}<small> followers</small></div></div>
+        <div class="tiles two">${tiles}</div></div>
+      <div class="glass panel"><div class="p-head">${icon("play")}<span>Recent posts</span></div>
+        ${posts.length ? `<ol class="rows posts">${posts.map((p) => `<li class="${p === best ? "best" : ""}"><span>${p === best ? "★ " : ""}${esc((p.caption || "(no caption)").split("\n")[0].slice(0, 70))}<em> · ${esc(p.plat)} · ${ago(p.posted_utc)}</em></span>
+          <b>${p.views != null ? num(p.views) + " views" : num(p.likes) + " likes"}</b></li>`).join("")}</ol>` : `<div class="muted">No posts read yet.</div>`}
+        <button class="chip wide" onclick="window.openSocials && window.openSocials()">Manage accounts</button></div></div>`;
+  }
+  function renderSocials() { $("biz-body").innerHTML = socialsHTML("business"); $("soc-body").innerHTML = socialsHTML("personal"); }
+
   async function refresh() {
+    try { SOCD = await (await fetch("/api/socials")).json(); renderSocials(); } catch (_) {}
     try { VIT = await (await fetch("/api/vitals")).json(); renderVitals(); } catch (_) {}
     try { DASH = await (await fetch("/api/dashboard")).json(); renderDash(); renderVitals(); } catch (_) {}
   }
@@ -421,7 +450,7 @@
     if (!reduce.matches) views.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
     arrive();
   }
-  const ATOM_FOR = { money: "money", training: "training", routines: "routines", business: "cross", reports: "reports" };
+  const ATOM_FOR = { money: "money", training: "training", routines: "routines", business: "cross", socials: "socials", reports: "reports" };
   function arrive() {
     const items = V[view_].querySelectorAll(".glass, .card, .v-head");
     items.forEach((el, i) => el.style.setProperty("--i", Math.min(i, 10)));
