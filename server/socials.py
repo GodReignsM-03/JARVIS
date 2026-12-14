@@ -177,6 +177,36 @@ def callback(code: str, state: str, error: str = "") -> dict:
     return {"ok": True, "account": acc_id, "username": r.get("username"), "warning": r.get("error")}
 
 
+def connect_token(platform: str, owner: str, token: str) -> dict:
+    """Instagram only: a read key made in Meta's dashboard (API setup -> Generate access tokens) for a tester account.
+    Used because Meta's Unified login forces post/message/ads permissions; the dashboard key carries only what the
+    app was given (instagram_business_basic + manage_insights). Checked against Instagram before it is kept."""
+    if platform != "ig" or owner not in OWNERS:
+        return {"ok": False, "error": "Keys can be pasted for Instagram only."}
+    token = (token or "").strip()
+    if not token or len(token) < 40 or len(token) > 1000 or any(ch.isspace() for ch in token):
+        return {"ok": False, "error": "That doesn't look like an Instagram key. Copy the whole key from Meta and paste it again."}
+    try:
+        me = _http("GET", "https://graph.instagram.com/me?" + urllib.parse.urlencode({"fields": "user_id,username", "access_token": token}))
+    except ApiError as e:
+        return {"ok": False, "error": f"Instagram didn't accept that key ({e})."}
+    uid = str(me.get("user_id") or me.get("id") or "")
+    acc_id = f"ig:{owner}"
+    t = _tokens()
+    for other, tok in t.items():
+        if other != acc_id and other.startswith("ig:") and uid and str(tok.get("ext_id")) == uid:
+            return {"ok": False, "error": f"That key is for @{me.get('username')}, which is already connected as "
+                                         f"{OWNERS[other.split(':')[1]]}. Generate the key on the other account's row."}
+    t[acc_id] = {"access": token, "expires": time.time() + 60 * 86400, "ext_id": uid, "pasted": True}
+    _save_tokens(t)
+    with db.conn() as c:
+        c.execute("INSERT OR REPLACE INTO social_accounts (id, platform, owner, username, ext_id, connected_utc, last_ok_utc, last_error) "
+                  "VALUES (?,?,?,?,?,?,NULL,NULL)", (acc_id, "ig", owner, me.get("username"), uid, db.now_utc()))
+    r = refresh_account(acc_id)
+    db.log("social connected", f"{OWNERS[owner]} Instagram @{me.get('username')} (pasted key)")
+    return {"ok": True, "account": acc_id, "username": me.get("username"), "warning": r.get("error")}
+
+
 def _exchange_ig(code: str, base: str) -> dict:
     cid, sec = _creds("ig")
     r = _http("POST", "https://api.instagram.com/oauth/access_token",
@@ -215,7 +245,7 @@ def _fresh_token(acc_id: str) -> str:
     if acc_id.startswith("ig:"):
         if tok["expires"] - now < 10 * 86400:
             if tok["expires"] <= now:
-                raise ApiError("the Instagram sign-in expired: connect it again")
+                raise ApiError("the Instagram key expired: paste a new one from Meta")
             r = _http("GET", "https://graph.instagram.com/refresh_access_token?" +
                       urllib.parse.urlencode({"grant_type": "ig_refresh_token", "access_token": tok["access"]}))
             tok.update(access=r["access_token"], expires=now + float(r.get("expires_in", 5184000)))

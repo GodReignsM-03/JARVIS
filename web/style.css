@@ -252,6 +252,8 @@ footer { position: relative; }
 .soc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px;
   border: 1px solid var(--edge); background: rgba(255, 255, 255, .03); }
 .soc-row .chip { text-decoration: none; }
+.soc-key { display: flex; gap: 6px; align-items: center; }
+.soc-key input { width: 150px; margin: 0; }
 .soc-row .chip.off { opacity: .45; pointer-events: none; }
 #soc-msg { min-height: 1.2em; margin: 10px 0; }
 #soc-setup .modal-box { max-height: 90vh; overflow-y: auto; }

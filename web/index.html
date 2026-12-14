@@ -191,7 +191,7 @@
       <h2>Connect Instagram &amp; TikTok (read-only)</h2>
       <div class="sub">J.A.R.V.I.S. can read followers and recent posts. He can never post, comment or message.</div>
       <ol class="steps">
-        <li><b>1 · Instagram app keys</b> (from your Meta developer app → Instagram → API setup with Instagram login):
+        <li><b>1 · Instagram app keys</b> (Meta developer app → App settings → Basic; optional when you paste keys in step 4):
           <input id="soc-ig-id" placeholder="Instagram app ID" autocomplete="off" inputmode="numeric">
           <input id="soc-ig-secret" type="password" placeholder="Instagram app secret" autocomplete="off">
           <button id="soc-ig-save" class="chip">Save Instagram keys</button> <span id="soc-ig-ok" class="sub"></span></li>
@@ -201,7 +201,7 @@
           <button id="soc-tt-save" class="chip">Save TikTok keys</button> <span id="soc-tt-ok" class="sub"></span></li>
         <li><b>3 · Redirect address</b> (paste this into both apps exactly):
           <input id="soc-redirect" readonly> <button id="soc-copy" class="chip">Copy</button> <span id="soc-copied" class="sub"></span></li>
-        <li><b>4 · Sign in to each account</b> (one at a time; sign out of the other first if it asks):
+        <li><b>4 · Connect each account</b> (Instagram: Meta → Instagram API → API setup → Generate access tokens → Generate token on that account's row, then paste it here. TikTok: Connect, one at a time):
           <div class="soc-grid" id="soc-accounts"></div></li>
       </ol>
       <div id="soc-msg" class="sub"></div>

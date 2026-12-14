@@ -151,6 +151,15 @@ async def social_app(request: Request):
     return await asyncio.to_thread(socials.save_app, str(b.get("platform", "")), str(b.get("id", "")), str(b.get("secret", "")))
 
 
+@app.post("/api/social/token")
+async def social_token(request: Request):
+    """An Instagram read key generated in Meta's dashboard, pasted in the setup box (never in chat)."""
+    from . import socials
+    b = await _small_json(request)
+    socials.init()
+    return await asyncio.to_thread(socials.connect_token, str(b.get("platform", "")), str(b.get("owner", "")), str(b.get("token", "")))
+
+
 @app.get("/api/social/connect")
 async def social_connect(request: Request, platform: str = "", owner: str = ""):
     from . import socials

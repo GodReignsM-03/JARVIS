@@ -1022,8 +1022,19 @@ async function socRefresh() {
       : ready ? "Not connected" : "Save the keys above first";
     return `<div class="soc-row"><div><b>${label}</b><div class="sub">${status}</div></div>` +
       (c ? `<button class="chip" data-soc-off="${p}:${o}">Disconnect</button>`
+         : p === "ig" ? `<span class="soc-key"><input type="password" id="soc-key-${o}" placeholder="Paste key from Meta" autocomplete="off">` +
+                        `<button class="chip" data-soc-key="${o}">Save key</button></span>`
          : `<a class="chip ${ready ? "" : "off"}" href="${ready ? `/api/social/connect?platform=${p}&owner=${o}` : "#"}">Connect</a>`) + `</div>`;
   }).join("");
+  document.querySelectorAll("[data-soc-key]").forEach((b) => b.onclick = async () => {
+    const o = b.dataset.socKey, inp = $(`soc-key-${o}`);
+    b.disabled = true; $("soc-msg").textContent = "Checking the key with Instagram…";
+    const r = await (await fetch("/api/social/token", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform: "ig", owner: o, token: inp.value.trim() }) })).json().catch(() => ({ ok: false, error: "Couldn't reach the server." }));
+    inp.value = ""; b.disabled = false;
+    $("soc-msg").textContent = r.ok ? `✓ Connected @${r.username}` + (r.warning ? ` (first check: ${r.warning})` : "") : "✗ " + r.error;
+    socRefresh(); if (r.ok && window.V2) window.V2.refresh();
+  });
   document.querySelectorAll("[data-soc-off]").forEach((b) => b.onclick = async () => {
     if (!confirm("Disconnect this account? J.A.R.V.I.S. stops reading it (its past numbers stay).")) return;
     await fetch("/api/social/disconnect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account: b.dataset.socOff }) });
